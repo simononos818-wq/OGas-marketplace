@@ -241,8 +241,13 @@ export default function ProfilePage() {
 
   return (
     <div className="min-h-screen px-4 pt-6 pb-24" style={{ background: '#f4f6f8' }}>
-      <div className="max-w-md mx-auto">
-        <div className="rounded-2xl p-5 mb-5 bg-white" style={{ boxShadow: '0 2px 8px rgba(20,30,50,.06)' }}>
+      <div className="w-full max-w-3xl mx-auto">
+        <div className="mb-4">
+          <p className="text-[10px] font-extrabold tracking-[0.18em]" style={{ color: TEAL }}>OGAS ACCOUNT</p>
+          <h1 className="text-2xl font-black mt-1" style={{ color: NAVY }}>My account</h1>
+          <p className="text-sm mt-1" style={{ color: '#8a8f98' }}>Your profile, orders and seller tools in one place.</p>
+        </div>
+        <div className="rounded-3xl p-5 sm:p-6 mb-5 bg-white border border-slate-100 style={{ boxShadow: '0 2px 8px rgba(20,30,50,.06)' }}>
           <div className="flex items-center gap-4">
             <ProfilePhotoUploader uid={user.uid} currentPhoto={userData?.photoURL} size={64} />
             <div>
@@ -255,7 +260,7 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-3 mb-5">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-5">
           <div className="bg-white rounded-xl p-3 text-center" style={{ boxShadow: '0 1px 3px rgba(20,30,50,.06)' }}>
             <Package size={20} style={{ color: TEAL }} className="mx-auto mb-1" />
             <p className="font-extrabold" style={{ color: NAVY }}>{orders.length}</p>
@@ -275,17 +280,26 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        <div className="space-y-2 mb-6">
-          <MenuItem icon={<Package size={18} />} label="My Orders" href="/orders" />
-          <MenuItem icon={<Gift size={18} />} label="Gas Points — invite & earn" href="/tank" />
-          <MenuItem icon={<MapPin size={18} />} label="Saved Addresses" href="#" />
-          <MenuItem icon={<Mail size={18} />} label="Support" href="mailto:support@ogaslpgmarketplace.com" />
-        </div>
+        <section className="mb-6">
+          <div className="mb-3">
+            <h2 className="text-sm font-extrabold" style={{ color: NAVY }}>Account shortcuts</h2>
+            <p className="text-xs mt-0.5" style={{ color: '#8a8f98' }}>The things you use most.</p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <MenuItem icon={<Package size={18} />} label="My Orders" href="/orders" />
+            <MenuItem icon={<Gift size={18} />} label="Gas Points — invite & earn" href="/tank" />
+            <MenuItem icon={<MapPin size={18} />} label="Saved Addresses" href="#" />
+            <MenuItem icon={<Mail size={18} />} label="Support" href="mailto:support@ogaslpgmarketplace.com" />
+          </div>
+        </section>
 
         <SellerSection userData={userData} />
 
         <div className="mb-6">
-          <h2 className="font-extrabold mb-3" style={{ color: NAVY }}>Recent Orders</h2>
+          <div className="mb-3">
+            <h2 className="font-extrabold" style={{ color: NAVY }}>Recent orders</h2>
+            <p className="text-xs mt-0.5" style={{ color: '#8a8f98' }}>A quick look at your latest activity.</p>
+          </div>
           {ordersLoading ? (
             <div className="space-y-2">
               {[1, 2].map((i) => (
