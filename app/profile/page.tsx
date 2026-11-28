@@ -247,7 +247,7 @@ export default function ProfilePage() {
           <h1 className="text-2xl font-black mt-1" style={{ color: NAVY }}>My account</h1>
           <p className="text-sm mt-1" style={{ color: '#8a8f98' }}>Your profile, orders and seller tools in one place.</p>
         </div>
-        <div className="rounded-3xl p-5 sm:p-6 mb-5 bg-white border border-slate-100 style={{ boxShadow: '0 2px 8px rgba(20,30,50,.06)' }}>
+        <div className="rounded-3xl p-5 sm:p-6 mb-5 bg-white border border-slate-100" style={{ boxShadow: '0 2px 8px rgba(20,30,50,.06)' }}>
           <div className="flex items-center gap-4">
             <ProfilePhotoUploader uid={user.uid} currentPhoto={userData?.photoURL} size={64} />
             <div>
