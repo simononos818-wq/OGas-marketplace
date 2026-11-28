@@ -288,7 +288,6 @@ export default function ProfilePage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <MenuItem icon={<Package size={18} />} label="My Orders" href="/orders" />
             <MenuItem icon={<Gift size={18} />} label="Gas Points — invite & earn" href="/tank" />
-            <MenuItem icon={<MapPin size={18} />} label="Saved Addresses" href="#" />
             <MenuItem icon={<Mail size={18} />} label="Support" href="mailto:support@ogaslpgmarketplace.com" />
           </div>
         </section>
