@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '../../../lib/firebase-admin';
 import { requireUser } from '../../../lib/require-user';
@@ -5,27 +6,55 @@ import { requireUser } from '../../../lib/require-user';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-// Weigh & Fill walk-in sale: seller records an over-the-counter cash refill.
 export async function POST(req: NextRequest) {
   try {
     const user = await requireUser(req);
-    if (!user) return NextResponse.json({ success: false, message: 'Sign in required' }, { status: 401 });
 
-    const body = await req.json().catch(() => ({}));
+    if (!user) {
+      return NextResponse.json(
+        { success: false, message: 'Sign in required' },
+        { status: 401 }
+      );
+    }
+
+    const parsedBody = await req.json().catch(() => ({}));
+    const body =
+      parsedBody && typeof parsedBody === 'object' && !Array.isArray(parsedBody)
+        ? parsedBody
+        : {};
     const kg = Number(body.kg);
     const totalAmount = Math.round(Number(body.totalAmount));
     const buyerPhone = String(body.buyerPhone || '').trim();
 
-    if (!kg || kg < 0.05 || kg > 50) return NextResponse.json({ success: false, message: 'Weight must be 0.05kg to 50kg' }, { status: 400 });
-    if (!totalAmount || totalAmount < 100) return NextResponse.json({ success: false, message: 'Total must be at least ' + String.fromCharCode(8358) + '100' }, { status: 400 });
+    if (!Number.isFinite(kg) || kg < 0.05 || kg > 50) {
+      return NextResponse.json(
+        { success: false, message: 'Weight must be 0.05kg to 50kg' },
+        { status: 400 }
+      );
+    }
+
+    if (!Number.isFinite(totalAmount) || totalAmount < 100) {
+      return NextResponse.json(
+        { success: false, message: 'Total must be at least ₦100' },
+        { status: 400 }
+      );
+    }
 
     const sellerSnap = await adminDb.collection('sellers').doc(user.uid).get();
-    if (!sellerSnap.exists) return NextResponse.json({ success: false, message: 'Seller profile not found' }, { status: 404 });
-    const seller: any = sellerSnap.data();
 
+    if (!sellerSnap.exists) {
+      return NextResponse.json(
+        { success: false, message: 'Seller profile not found' },
+        { status: 404 }
+      );
+    }
+
+    const seller = sellerSnap.data() || {};
     const orderRef = adminDb.collection('orders').doc();
     const shortId = orderRef.id.slice(-6).toUpperCase();
     const unitPrice = Math.round((totalAmount / kg) * 100) / 100;
+    const publicReceiptToken = `wr_${randomBytes(32).toString('base64url')}`;
+    const now = new Date();
 
     await orderRef.set({
       sellerId: user.uid,
@@ -33,7 +62,7 @@ export async function POST(req: NextRequest) {
       sellerPhone: seller.phone || '',
       buyerId: null,
       buyerName: 'Walk-in customer',
-      buyerPhone: buyerPhone || '',
+      buyerPhone,
       items: [{ size: String(kg), quantity: 1, unitPrice }],
       gasSize: String(kg),
       quantity: 1,
@@ -51,18 +80,30 @@ export async function POST(req: NextRequest) {
       walkin: true,
       kgDelivered: kg,
       cashCollected: true,
-      cashCollectedAt: new Date(),
+      cashCollectedAt: now,
       platformFee: 0,
       ogasCommission: 0,
       ogasCommissionPercent: 0,
       usedSplitPayment: false,
-      createdAt: new Date(),
-      updatedAt: new Date(),
+      publicReceiptToken,
+      createdAt: now,
+      updatedAt: now,
     });
 
-    return NextResponse.json({ success: true, orderId: orderRef.id, shortId });
-  } catch (e) {
-    console.error(e);
-    return NextResponse.json({ success: false }, { status: 500 });
+    const receiptUrl = `https://ogaslpgmarketplace.com/receipt/walkin/${publicReceiptToken}`;
+
+    return NextResponse.json({
+      success: true,
+      orderId: orderRef.id,
+      shortId,
+      receiptUrl,
+    });
+  } catch (error) {
+    console.error('Walk-in sale recording failed:', error);
+
+    return NextResponse.json(
+      { success: false, message: 'Could not record walk-in sale' },
+      { status: 500 }
+    );
   }
 }
