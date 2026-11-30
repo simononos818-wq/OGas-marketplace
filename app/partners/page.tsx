@@ -26,7 +26,7 @@ const lanes = [
   {
     icon: '📈',
     title: 'Investors',
-    body: 'Nigeria consumes ~1.4M tonnes of LPG a year (≈₦2 trillion retail) with a federal target of 5M tonnes by 2030 — and the retail layer is 100% fragmented independents with no digital layer. OGas is that layer: marketplace + escrow + weigh-on-scale transparency + financing rails.',
+    body: 'Nigeria’s LPG retail market is highly fragmented. OGas is building the digital infrastructure that connects independent retailers to buyers and creates clearer transaction records for future supply and financing partnerships.',
   },
 ]
 
@@ -70,7 +70,7 @@ export default function PartnersPage() {
 
         <section className="bg-[#16305e] text-white rounded-2xl p-5 text-center">
           <p className="font-bold text-lg">Let&apos;s talk</p>
-          <p className="text-sm mt-1 text-[#c9d9e6]">Simon Erhiaworon — Founder, OGas</p>
+          <p className="text-sm mt-1 text-[#c9d9e6]">Simon Ogborogen Erhiaworon — Founder, OGas</p>
           <div className="mt-3 flex flex-col sm:flex-row gap-2 justify-center">
             <a href="https://wa.me/2349133110237" className="inline-block bg-white text-[#16305e] font-bold px-6 py-2.5 rounded-xl">
               WhatsApp us
