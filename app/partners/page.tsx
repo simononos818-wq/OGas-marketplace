@@ -16,7 +16,7 @@ const lanes = [
   {
     icon: '🚚',
     title: 'Distributors & logistics',
-    body: 'OGas routes real consumer demand to the last mile. Partner to move LPG efficiently from plant to shop to household across Delta State and beyond.',
+    body: 'OGas connects sellers and buyers across Nigeria. Partner to improve supply access and reach retailers through a growing digital marketplace.',
   },
   {
     icon: '💳',
@@ -26,7 +26,7 @@ const lanes = [
   {
     icon: '📈',
     title: 'Investors',
-    body: 'Nigeria consumes ~1.4M tonnes of LPG a year (≈₦2 trillion retail) with a federal target of 5M tonnes by 2030 — and the retail layer is 100% fragmented independents with no digital layer. OGas is that layer: marketplace + escrow + weigh-on-scale transparency + financing rails.',
+    body: 'Nigeria’s LPG retail market is highly fragmented. OGas is building the digital infrastructure that connects independent retailers to buyers and creates clearer transaction records for future supply and financing partnerships.',
   },
 ]
 
@@ -40,9 +40,10 @@ export default function PartnersPage() {
             The digital layer for Nigeria&apos;s cooking gas market
           </h1>
           <p className="mt-3 text-[#c9d9e6] text-sm leading-relaxed">
-            OGas Ventures (CAC BN 9638951) is a registered Nigerian marketplace connecting verified
-            independent LPG sellers to buyers — with escrow payments, live per-kg pricing and
-            weigh-on-scale receipts that bring trust to a cash-based market.
+            OGAS MARKETPLACE LTD (CAC RC 10035700) operates OGas, a marketplace and compliance layer
+            connecting LPG buyers with independent retailers across Nigeria through seller discovery,
+            live per-kg pricing, digital orders, eligible escrow-protected payments and weigh-on-scale records.
+            Operating in Ughelli, Delta State today, expanding into Lagos.
           </p>
         </div>
       </section>
@@ -69,7 +70,7 @@ export default function PartnersPage() {
 
         <section className="bg-[#16305e] text-white rounded-2xl p-5 text-center">
           <p className="font-bold text-lg">Let&apos;s talk</p>
-          <p className="text-sm mt-1 text-[#c9d9e6]">Simon Onos — Founder, OGas Ventures</p>
+          <p className="text-sm mt-1 text-[#c9d9e6]">Simon Ogborogen Erhiaworon — Founder, OGas</p>
           <div className="mt-3 flex flex-col sm:flex-row gap-2 justify-center">
             <a href="https://wa.me/2349133110237" className="inline-block bg-white text-[#16305e] font-bold px-6 py-2.5 rounded-xl">
               WhatsApp us
