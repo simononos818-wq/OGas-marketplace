@@ -88,6 +88,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
   const [orders, setOrders] = useState<Order[]>([]);
   const [deliveryFeeInput, setDeliveryFeeInput] = useState('');
   const [savingFee, setSavingFee] = useState(false);
+  const [deliveryFeeNotice, setDeliveryFeeNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [walkinKg, setWalkinKg] = useState('');
   const [walkinTotal, setWalkinTotal] = useState('');
   const [walkinPhone, setWalkinPhone] = useState('');
@@ -219,20 +220,30 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
   };
 
   const saveDeliveryFee = async () => {
-    const fee = Math.max(0, Math.floor(Number(deliveryFeeInput) || 0));
+    if (!deliveryFeeInput.trim()) {
+      setDeliveryFeeNotice({ type: 'error', message: 'Enter a delivery fee. Use 0 if delivery is free.' });
+      return;
+    }
+    const fee = Number(deliveryFeeInput);
+    if (!Number.isFinite(fee) || fee < 0) {
+      setDeliveryFeeNotice({ type: 'error', message: 'Enter a valid fee of ₦0 or more.' });
+      return;
+    }
     setSavingFee(true);
+    setDeliveryFeeNotice(null);
     try {
       const headers = await authHeaders();
-      const res = await fetch('/api/seller-settings', { method: 'POST', headers, body: JSON.stringify({ deliveryFee: fee }) });
+      const res = await fetch('/api/seller-settings', { method: 'POST', headers, body: JSON.stringify({ deliveryFee: Math.floor(fee) }) });
       const data = await res.json().catch(() => ({}));
       if (data.success) {
+        const savedFee = Number(data.deliveryFee ?? Math.floor(fee));
         setDeliveryFeeInput('');
-        alert('Delivery fee saved: ' + String.fromCharCode(8358) + data.deliveryFee.toLocaleString() + ' (0 = free)');
+        setDeliveryFeeNotice({ type: 'success', message: `Delivery fee saved: ₦${savedFee.toLocaleString()}. Set ₦0 for free delivery.` });
       } else {
-        alert(data.message || 'Could not save');
+        setDeliveryFeeNotice({ type: 'error', message: data.message || 'Could not save your delivery fee. Please try again.' });
       }
     } catch {
-      alert('Network error — try again');
+      setDeliveryFeeNotice({ type: 'error', message: 'Network error. Check your connection and try again.' });
     } finally {
       setSavingFee(false);
     }
@@ -328,7 +339,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
     : null;
 
   return (
-    <div className="min-h-screen pb-10" style={{ background: '#f4f6f8', paddingTop: 'env(safe-area-inset-top)' }}>
+    <div className="min-h-screen w-full max-w-5xl mx-auto pb-10" style={{ background: '#f4f6f8', paddingTop: 'env(safe-area-inset-top)' }}>
 
       {/* ===== STORE HEADER ===== */}
       <div className="px-4 pt-4 pb-5 rounded-b-3xl" style={{ background: `linear-gradient(135deg, ${NAVY}, #1e4078)` }}>
@@ -408,8 +419,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
         </div>
       </div>
 
-      {badge && (
-        <div className="px-4 pt-3">
+      <div className="px-4 pt-3 space-y-3">
           <div className="rounded-2xl p-4 bg-white" style={{ boxShadow: '0 1px 3px rgba(20,30,50,.06)' }}>
             <div className="flex items-center gap-2 mb-1">
               <Truck size={16} color={TEAL} />
@@ -418,12 +428,20 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
             <p className="text-[10.5px] font-semibold mb-2" style={{ color: '#8a8f98' }}>
               Current: <b style={{ color: NAVY }}>{String.fromCharCode(8358)}{Number(sellerData?.deliveryFee ?? 500).toLocaleString()}</b> per delivery. Enter 0 = free delivery.
             </p>
+            {deliveryFeeNotice && (
+              <div role="status" aria-live="polite" className="mb-3 rounded-xl px-3 py-2.5 text-xs font-semibold"
+                style={deliveryFeeNotice.type === 'success'
+                  ? { background: '#e7f9ee', color: '#087a3d', border: '1px solid #b7e8cd' }
+                  : { background: '#fff4e0', color: '#9a4b00', border: '1px solid #f0d48a' }}>
+                {deliveryFeeNotice.message}
+              </div>
+            )}
             <div className="flex gap-2">
-              <input type="number" min={0} value={deliveryFeeInput} onChange={(e) => setDeliveryFeeInput(e.target.value)}
-                placeholder="e.g. 500" className="flex-1 rounded-xl px-3 py-2.5 text-[12.5px] outline-none"
+              <input type="number" min={0} step={1} inputMode="numeric" value={deliveryFeeInput} onChange={(e) => { setDeliveryFeeInput(e.target.value); setDeliveryFeeNotice(null); }}
+                placeholder="Delivery fee (₦)" aria-label="Delivery fee in naira" className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-[12.5px] outline-none"
                 style={{ background: '#f4f6f8', border: '1.5px solid #e6e9ee', color: NAVY }} />
               <button onClick={saveDeliveryFee} disabled={savingFee}
-                className="px-4 text-white font-bold text-[12px] rounded-xl disabled:opacity-50" style={{ background: TEAL }}>
+                className="shrink-0 px-4 text-white font-bold text-[12px] rounded-xl disabled:opacity-50" style={{ background: TEAL }}>
                 {savingFee ? 'Saving...' : 'SAVE'}
               </button>
             </div>
@@ -437,18 +455,20 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
             <p className="text-[10.5px] font-semibold mb-2" style={{ color: '#8a8f98' }}>
               Record every over-the-counter refill. Enter what the scale show and the cash collected.
             </p>
-            <div className="flex gap-2 mb-2">
-              <input type="number" min={0} step="0.01" value={walkinKg} onChange={(e) => setWalkinKg(e.target.value)}
-                placeholder="kg (e.g. 12.5)" className="flex-1 rounded-xl px-3 py-2.5 text-[12.5px] outline-none"
+            <div className="grid grid-cols-2 gap-2 mb-2">
+              <input type="number" min={0} step="0.01" inputMode="decimal" value={walkinKg} onChange={(e) => setWalkinKg(e.target.value)}
+                placeholder="Weight (kg)" aria-label="Weight in kilograms" className="min-w-0 w-full rounded-xl px-3 py-2.5 text-[12.5px] outline-none"
                 style={{ background: '#f4f6f8', border: '1.5px solid #e6e9ee', color: NAVY }} />
-              <input type="number" min={0} value={walkinTotal} onChange={(e) => setWalkinTotal(e.target.value)}
-                placeholder={'Total ' + String.fromCharCode(8358)} className="flex-1 rounded-xl px-3 py-2.5 text-[12.5px] outline-none"
+              <input type="number" min={0} inputMode="numeric" value={walkinTotal} onChange={(e) => setWalkinTotal(e.target.value)}
+                placeholder="Amount (₦)" aria-label="Amount collected in naira" className="min-w-0 w-full rounded-xl px-3 py-2.5 text-[12.5px] outline-none"
                 style={{ background: '#f4f6f8', border: '1.5px solid #e6e9ee', color: NAVY }} />
             </div>
-            <input type="tel" value={walkinPhone} onChange={(e) => setWalkinPhone(e.target.value)}
-              placeholder="Buyer phone (optional — for Gas Points)"
-              className="w-full rounded-xl px-3 py-2.5 text-[12.5px] outline-none mb-2"
+            <label className="block text-[10px] font-bold mb-1.5" style={{ color: '#5b616b' }}>BUYER PHONE <span className="font-normal normal-case">(optional)</span></label>
+            <input type="tel" inputMode="tel" value={walkinPhone} onChange={(e) => setWalkinPhone(e.target.value)}
+              placeholder="e.g. 08012345678"
+              className="w-full min-w-0 rounded-xl px-3 py-2.5 text-[12.5px] outline-none mb-1"
               style={{ background: '#f4f6f8', border: '1.5px solid #e6e9ee', color: NAVY }} />
+            <p className="text-[10px] mb-2" style={{ color: '#8a8f98' }}>Add the buyer’s number to support Gas Points attribution.</p>
             <button onClick={recordWalkin} disabled={savingWalkin}
               className="w-full py-3 text-white font-extrabold text-[13px] rounded-xl disabled:opacity-50"
               style={{ background: NAVY }}>
@@ -457,16 +477,17 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
           </div>
 
           <ProveYourShopCard uid={userId} photoUrl={sellerData?.photos?.front || sellerData?.shopPhotoUrl} />
-          <SellerVerifiedCard
-            businessName={sellerData?.businessName || 'My Store'}
-            sellerId={userId}
-            tier={badge.tier}
-            completedOrders={badge.completedOrders}
-            nextTier={badge.nextTier}
-            ordersToNext={badge.ordersToNext}
-          />
-        </div>
-      )}
+          {badge && (
+            <SellerVerifiedCard
+              businessName={sellerData?.businessName || 'My Store'}
+              sellerId={userId}
+              tier={badge.tier}
+              completedOrders={badge.completedOrders}
+              nextTier={badge.nextTier}
+              ordersToNext={badge.ordersToNext}
+            />
+          )}
+      </div>
 
       {/* ===== INVENTORY PANEL ===== */}
       <div className="px-4 -mt-0 pt-3">
@@ -521,7 +542,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
       </div>
 
       {/* ===== STATS ===== */}
-      <div className="grid grid-cols-4 gap-2 px-4 mt-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 px-4 mt-3">
         <StatCard value={stats.total} label="Total" color={NAVY} />
         <StatCard value={stats.pending} label="New" color="#e6a700" />
         <StatCard value={stats.confirmed} label="Active" color={TEAL} />
