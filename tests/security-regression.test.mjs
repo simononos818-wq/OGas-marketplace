@@ -55,3 +55,49 @@ test('storage allows images only, keeps identity documents private, default-deni
   assert.match(storageRules, /allow read: if false;/);
   assert.doesNotMatch(storageRules, /allow read: if true;\s*\n\s*allow write: if false;/);
 });
+
+
+const walkinSale = readFileSync(new URL('../app/api/walkin-sale/route.ts', import.meta.url), 'utf8');
+const publicReceipt = readFileSync(new URL('../app/api/public-receipt/[token]/route.ts', import.meta.url), 'utf8');
+const receiptPage = readFileSync(new URL('../app/receipt/walkin/[token]/page.tsx', import.meta.url), 'utf8');
+const sellerDashboard = readFileSync(new URL('../app/seller/dashboard/page.tsx', import.meta.url), 'utf8');
+
+test('public walk-in receipts use high-entropy random tokens', () => {
+  assert.match(walkinSale, /randomBytes\(32\)\.toString\('base64url'\)/);
+  assert.match(walkinSale, /publicReceiptToken/);
+  assert.match(walkinSale, /https:\/\/ogaslpgmarketplace\.com\/receipt\/walkin\//);
+  assert.doesNotMatch(walkinSale, /req\.nextUrl\.origin/);
+});
+
+test('walk-in receipt lookup validates token format and sale eligibility', () => {
+  assert.match(publicReceipt, /\/\^wr_\[A-Za-z0-9_-\]\{43\}\$\//);
+  assert.match(publicReceipt, /order\.source !== 'walkin'/);
+  assert.match(publicReceipt, /order\.walkin !== true/);
+  assert.match(publicReceipt, /order\.status !== 'completed'/);
+  assert.match(publicReceipt, /order\.cashCollected !== true/);
+  assert.match(publicReceipt, /order\.paymentMethod !== 'cash'/);
+});
+
+test('public receipt validates positive values and amount arithmetic', () => {
+  assert.match(publicReceipt, /pricePerKg <= 0/);
+  assert.match(publicReceipt, /totalAmount <= 0/);
+  assert.match(publicReceipt, /Math\.abs\(totalAmount - Math\.round\(kgDelivered \* pricePerKg\)\) > 1/);
+});
+
+test('public receipt response is private and excludes customer contact details', () => {
+  assert.match(publicReceipt, /Cache-Control': 'no-store, max-age=0'/);
+  assert.match(publicReceipt, /X-Robots-Tag': 'noindex, nofollow, noarchive'/);
+  assert.doesNotMatch(publicReceipt, /buyerPhone|sellerPhone|transactionRef/);
+});
+
+test('seller dashboard exposes the receipt returned by the walk-in API', () => {
+  assert.match(sellerDashboard, /data\.success && data\.receiptUrl/);
+  assert.match(sellerDashboard, /OPEN CUSTOMER RECEIPT/);
+  assert.match(sellerDashboard, /COPY RECEIPT LINK/);
+});
+
+test('customer receipt page loads only through the public receipt API', () => {
+  assert.match(receiptPage, /\/api\/public-receipt\//);
+  assert.match(receiptPage, /cache: 'no-store'/);
+  assert.doesNotMatch(receiptPage, /from ['"]firebase\/firestore['"]/);
+});

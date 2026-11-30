@@ -93,6 +93,8 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
   const [walkinTotal, setWalkinTotal] = useState('');
   const [walkinPhone, setWalkinPhone] = useState('');
   const [savingWalkin, setSavingWalkin] = useState(false);
+  const [walkinReceiptUrl, setWalkinReceiptUrl] = useState('');
+  const [receiptCopyStatus, setReceiptCopyStatus] = useState('');
   const [stats, setStats] = useState({ total: 0, pending: 0, confirmed: 0, delivered: 0, revenue: 0 });
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'new' | 'active' | 'completed'>('new');
@@ -280,7 +282,9 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
         body: JSON.stringify({ kg, totalAmount: total, buyerPhone: walkinPhone }),
       });
       const data = await res.json().catch(() => ({}));
-      if (data.success) {
+      if (data.success && data.receiptUrl) {
+        setWalkinReceiptUrl(data.receiptUrl);
+        setReceiptCopyStatus('');
         alert('Walk-in sale recorded — receipt #' + data.shortId);
         setWalkinKg('');
         setWalkinTotal('');
@@ -474,6 +478,45 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
               style={{ background: NAVY }}>
               {savingWalkin ? 'Recording...' : 'RECORD SALE'}
             </button>
+            {walkinReceiptUrl && (
+              <div className="mt-3 rounded-xl p-3" style={{ background: '#e8f7f7' }}>
+                <p className="text-xs font-bold mb-2" style={{ color: NAVY }}>
+                  Walk-in receipt is ready
+                </p>
+                <a
+                  href={walkinReceiptUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block text-center rounded-lg py-2.5 text-sm font-bold text-white"
+                  style={{ background: TEAL }}
+                >
+                  OPEN CUSTOMER RECEIPT
+                </a>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(walkinReceiptUrl);
+                      setReceiptCopyStatus('Receipt link copied successfully.');
+                    } catch {
+                      setReceiptCopyStatus(
+                        'Copy failed. Open the receipt and copy its address.'
+                      );
+                    }
+                  }}
+                  className="w-full mt-2 text-xs font-semibold py-2"
+                  style={{ color: NAVY }}
+                >
+                  COPY RECEIPT LINK
+                </button>
+                {receiptCopyStatus && (
+                  <p className="mt-2 text-center text-xs font-semibold" role="status"
+                    style={{ color: NAVY }}>
+                    {receiptCopyStatus}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           <ProveYourShopCard uid={userId} photoUrl={sellerData?.photos?.front || sellerData?.shopPhotoUrl} />
