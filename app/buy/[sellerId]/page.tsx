@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuthContext } from '../../context/AuthContext';
-import { authHeaders, saveBuyerContact } from '@/lib/client-auth';
+import { authHeaders } from '@/lib/client-auth';
 import { readApiJson } from '@/lib/read-api-json';
 import { MapPin, Truck, Store, CreditCard, Banknote, ChevronLeft, Lock, ShieldCheck, Flame } from 'lucide-react';
 import Link from 'next/link';
@@ -163,7 +163,9 @@ export default function BuyPage() {
     setPlacingOrder(true);
 
     try {
-      await saveBuyerContact(buyerPhone, buyerName, buyerAddress);
+      // The authenticated server endpoint saves buyer contact details together
+      // with order creation. Avoid a separate client Firestore write that can
+      // fail before the order request is ever sent.
       const headers = await authHeaders();
       const createRes = await fetch('/api/create-order', {
         method: 'POST',
