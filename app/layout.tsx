@@ -13,7 +13,7 @@ import { Suspense } from 'react';
 const SITE_URL = 'https://www.ogaslpgmarketplace.com';
 const SITE_NAME = 'OGas LPG Marketplace';
 const SITE_DESC =
-  'Buy cooking gas from verified LPG sellers near you. Compare live prices per kg, order on OGas and get a weigh-on-scale receipt for every refill.';
+  'OGas is a marketplace and compliance layer for Nigeria’s informal LPG retailers, connecting buyers with sellers through live per-kg prices, digital orders, eligible escrow-protected payments and weigh-on-scale records.';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -83,6 +83,7 @@ const orgJsonLd = {
   '@type': 'Organization',
   name: 'OGAS MARKETPLACE LTD',
   legalName: 'OGAS MARKETPLACE LTD',
+  taxID: '2621018010448',
   alternateName: 'OGas LPG Marketplace',
   url: SITE_URL,
   logo: `${SITE_URL}/ogas-logo.png`,
