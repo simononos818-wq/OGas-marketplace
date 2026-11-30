@@ -1,9 +1,9 @@
 import Link from 'next/link'
 
 export const metadata = {
-  title: 'About OGas Ventures — Registered LPG Marketplace in Nigeria',
+  title: 'About OGas — Nigeria’s LPG Marketplace & Compliance Layer',
   description:
-    'OGas Ventures (CAC BN 9638951) is a registered Nigerian digital marketplace connecting LPG buyers with verified independent sellers. Transparent prices, secure escrow, seller financing.',
+    'OGAS MARKETPLACE LTD (CAC RC 10035700) operates OGas, a marketplace and compliance layer connecting LPG buyers with independent retailers across Nigeria.',
   alternates: { canonical: '/about' },
 }
 
@@ -13,15 +13,18 @@ export default function AboutPage() {
       <section className="bg-[#16305e] text-white px-4 py-10">
         <div className="max-w-2xl mx-auto">
           <p className="text-sm font-semibold uppercase tracking-wide text-[#2dd4c2]">
-            About OGas Ventures
+            About OGas
           </p>
           <h1 className="text-2xl font-bold mt-2 leading-snug">
-            The digital marketplace for Nigeria's cooking gas trade
+            The marketplace and compliance layer for Nigeria&apos;s LPG retailers
           </h1>
           <p className="mt-3 text-[#c9d9e6] text-sm leading-relaxed">
-            OGas Ventures is a registered Nigerian digital marketplace (internet services
-            business) that connects buyers of Liquefied Petroleum Gas (LPG) with independent,
-            verified sellers — from neighbourhood shops to licensed gas plants.
+            OGas connects independent LPG retailers and gas businesses with buyers.
+            It brings seller discovery, live per-kilogram prices, digital orders,
+            payment protection and weigh-on-scale transaction records into one marketplace.
+          </p>
+          <p className="mt-3 text-[#c9d9e6] text-sm leading-relaxed">
+            Operating in Ughelli, Delta State today, expanding into Lagos.
           </p>
         </div>
       </section>
@@ -30,18 +33,17 @@ export default function AboutPage() {
         <section className="bg-white rounded-2xl shadow-sm p-5">
           <h2 className="font-bold text-gray-900 text-lg">What we do</h2>
           <p className="mt-2 text-sm text-gray-700 leading-relaxed">
-            Nigeria's LPG trade is still largely informal. Buyers struggle to find
-            trustworthy sellers, compare prices, or know they are getting the correct weight.
-            OGas is building a structured marketplace that onboards independent sellers and
-            gas plants, distinguishes them by verification level, and gives buyers a simpler,
-            safer way to find and buy cooking gas.
+            Much of Nigeria&apos;s LPG retail market operates through independent shops
+            with limited digital records. OGas is building the digital layer that helps
+            buyers find sellers and gives retailers better tools to manage transactions,
+            document delivered weight and build verifiable sales histories.
           </p>
           <ul className="mt-3 space-y-2 text-sm text-gray-700 list-disc pl-5">
-            <li>Verified seller profiles with live, per-kg pricing</li>
-            <li>Secure escrow payments — money is held safely until you confirm your gas</li>
-            <li>Order by weight (kg) or by cylinder, for pickup or delivery</li>
-            <li>Private in-app chat with number protection between buyers and sellers</li>
-            <li>Seller tools for inventory, orders, and payments — plus access to inventory financing through lending partners</li>
+            <li>Seller profiles and live per-kg pricing</li>
+            <li>Digital orders and transaction records</li>
+            <li>Escrow protection for eligible in-app payments, released after buyer confirmation</li>
+            <li>Weigh-on-scale records for completed refills</li>
+            <li>Seller tools designed to support stronger operating records and future access to finance</li>
           </ul>
         </section>
 
@@ -49,68 +51,40 @@ export default function AboutPage() {
           <h2 className="font-bold text-gray-900 text-lg">How it works</h2>
           <ol className="mt-3 space-y-3 text-sm text-gray-700">
             <li>
-              <span className="font-semibold text-[#16305e]">1. Find a seller.</span> Open the
-              marketplace to see verified sellers near you, their live prices, and delivery
-              options.
+              <span className="font-semibold text-[#16305e]">1. Find a seller.</span>{' '}
+              Buyers discover LPG retailers, compare available prices and review seller information.
             </li>
             <li>
-              <span className="font-semibold text-[#16305e]">2. Order &amp; pay securely.</span>{' '}
-              Pay with Paystack. Your money is held in escrow — the seller only receives it
-              when you confirm delivery with your Door Code.
+              <span className="font-semibold text-[#16305e]">2. Place an order.</span>{' '}
+              Buyers submit an order through OGas. Where in-app payment is available,
+              payment is protected through the platform&apos;s escrow flow.
             </li>
             <li>
-              <span className="font-semibold text-[#16305e]">3. Collect your gas.</span> Meet
-              the seller, confirm your order, and release your payment with your private code.
+              <span className="font-semibold text-[#16305e]">3. Record the refill.</span>{' '}
+              The delivered quantity is recorded from the scale and the buyer confirms
+              fulfilment before an eligible escrow payment is released.
             </li>
           </ol>
         </section>
 
         <section className="bg-white rounded-2xl shadow-sm p-5">
-          <h2 className="font-bold text-gray-900 text-lg">Trust &amp; safety</h2>
-          <p className="mt-2 text-sm text-gray-700 leading-relaxed">
-            Every seller on OGas passes through a tiered verification process. Independent
-            sellers provide their real shop location (verified by GPS) and identity details.
-            Gas plants — the highest tier — additionally provide NIN, DPR/NMDPRA licensing, and
-            certifications. Escrow protects every payment, and chats are screened so personal
-            contact details stay private until both sides agree.
-          </p>
-        </section>
-
-        <section className="bg-white rounded-2xl shadow-sm p-5">
-          <h2 className="font-bold text-gray-900 text-lg">Company &amp; regulatory details</h2>
+          <h2 className="font-bold text-gray-900 text-lg">Company details</h2>
           <dl className="mt-3 space-y-2 text-sm text-gray-700">
             <div>
-              <dt className="font-semibold">Registered name</dt>
-              <dd>OGas Ventures (trading as OGas LPG Marketplace / Mega Think Success)</dd>
+              <dt className="font-semibold">Legal company name</dt>
+              <dd>OGAS MARKETPLACE LTD</dd>
             </div>
             <div>
-              <dt className="font-semibold">Registration</dt>
-              <dd>
-                Business Name, CAC BN: 9638951 — registered 26 June 2026 under the Companies
-                and Allied Matters Act 2020. Nature of business: internet services (digital
-                marketplace).
-              </dd>
+              <dt className="font-semibold">Corporate Affairs Commission registration</dt>
+              <dd>RC 10035700</dd>
             </div>
             <div>
-              <dt className="font-semibold">Tax identification</dt>
-              <dd>FIRS TIN: 2621012005709</dd>
-            </div>
-            <div>
-              <dt className="font-semibold">Registered address</dt>
-              <dd>Isodje Street Off Oteri, Anglican Junction, Ughelli, Delta State, Nigeria</dd>
-            </div>
-            <div>
-              <dt className="font-semibold">Trading address</dt>
-              <dd>Mega Think Success, 20 Ejumeghere Street, Isodje, Oteri, Ughelli, Delta State, Nigeria</dd>
+              <dt className="font-semibold">Tax identification number</dt>
+              <dd>2621018010448</dd>
             </div>
             <div>
               <dt className="font-semibold">Contact</dt>
               <dd>
-                WhatsApp:{' '}
-                <a href="https://wa.me/2349133110237" className="text-[#16305e] font-semibold">
-                  0913 311 0237
-                </a>{' '}
-                &bull; Email:{' '}
                 <a href="mailto:support@ogaslpgmarketplace.com" className="text-[#16305e] font-semibold">
                   support@ogaslpgmarketplace.com
                 </a>
