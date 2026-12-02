@@ -24,6 +24,7 @@ Marketplace orders and a retailer's independent physical-shop walk-in sale are s
 - Do not auto-approve a seller when a provider is unavailable. Preserve a clear pending/manual-review state.
 - Store the minimum necessary provider response data and retain an auditable verification history.
 - Recheck on expiry, provider revocation, material seller changes and relevant order events according to the regulator's documented policy.
+- A `kgDelivered` value is currently entered by the seller; it is an auditable seller declaration, not independent scale telemetry, certified measurement or proof of cylinder compliance. Define the meaning/tolerance of the reading and add compatible scale integration before making stronger claims.
 
 ## External dependencies before live regulatory integration
 
