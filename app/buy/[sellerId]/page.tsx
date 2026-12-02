@@ -67,6 +67,7 @@ export default function BuyPage() {
   const [contactSaved, setContactSaved] = useState(false);
   const [gpBalance, setGpBalance] = useState(0);
   const [usePoints, setUsePoints] = useState(true);
+  const [payOnlineAmount, setPayOnlineAmount] = useState('');
 
   useEffect(() => {
     if (!sellerId) return;
@@ -141,7 +142,6 @@ export default function BuyPage() {
   const payable = totalAmount - pointsApplied;
 
   // Partial payment: buyer pays part by card now, balance as cash on delivery.
-  const [payOnlineAmount, setPayOnlineAmount] = useState('');
   const payOnlineNum = Math.max(0, Math.floor(Number(payOnlineAmount) || 0));
   const splitActive = paymentMethod === 'paystack' && payOnlineNum >= 100 && payOnlineNum < payable;
   const onlineNow = splitActive ? payOnlineNum : payable;
