@@ -29,6 +29,12 @@ export default function LoginPage() {
   });
 
   const afterAuth = async (uid: string, fallbackSeller?: boolean) => {
+    const requestedNext = new URLSearchParams(window.location.search).get('next');
+    if (requestedNext && requestedNext.startsWith('/') && !requestedNext.startsWith('//')) {
+      router.push(requestedNext);
+      return;
+    }
+
     const userDoc = await getDoc(doc(db, 'users', uid));
     const sellerDoc = await getDoc(doc(db, 'sellers', uid));
     const role = userDoc.data()?.role;
