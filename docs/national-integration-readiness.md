@@ -40,6 +40,8 @@ Marketplace orders and a retailer's independent physical-shop walk-in sale are s
 4. **CI:** the earlier Paystack hardening branch passed its security-regression workflow, but its older Android workflow failed because it requested the obsolete Android SDK package `tools`. The current feature branch has a newer Expo-based Android workflow, but it is not triggered for feature-branch PRs. Validate that mobile build separately before a national rollout.
 5. **Integration testing:** add Firebase Emulator tests for authorisation, transactions and Firestore rules, plus Paystack sandbox tests for success, wrong reference, wrong currency, wrong amount and duplicate webhook delivery.
 6. **Live configuration:** verify deployed Firestore/Storage rules, Paystack webhook URL, Firebase project and environment configuration without exposing secrets.
+7. **Walk-in records:** `/api/walkin` and `/api/walkin-sale` currently write to different record models and have different idempotency behaviour. Map every caller and define a single reporting/reconciliation model while keeping independent shop sales separate from marketplace orders.
+8. **Dependency risk:** `npm ci` reports 29 dependency advisories (11 moderate, 16 high and 2 critical). Run a full `npm audit`, identify direct versus transitive exposure, and upgrade/test dependencies deliberately; do not apply a blind `--force` fix.
 
 ## Scope of this branch
 
