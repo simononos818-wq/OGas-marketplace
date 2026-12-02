@@ -1,10 +1,10 @@
-name: Security regression tests
+name: OGas security regression
 
 on:
   pull_request:
-    branches: [main]
+    branches: [feature/secure-walkin-receipts]
   push:
-    branches: [security/ogas-firestore-order-hardening]
+    branches: [security/national-integration-readiness-2026-12-02]
 
 jobs:
   security-regression:
@@ -14,4 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: npm
+      - run: npm ci
       - run: npm run test:security
+      - run: npx tsc --noEmit
