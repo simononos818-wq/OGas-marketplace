@@ -62,94 +62,114 @@ async function sellerPhoneFor(sellerId?: string) {
 // AUTO-PAYOUT IS OFF (ruling 2026-11-23). No automatic escrow→bank transfer
 // runs anywhere until split payments / instant settlement ship. Interim is
 // pay-on-collection: the release is recorded here, settlement is manual.
-export async function paySellerFromEscrow(orderId: string, releasedBy: string) {
+export async function paySellerFromEscrow(orderId: string, releasedBy: string, actorUid?: string) {
   const orderRef = adminDb.collection('orders').doc(orderId);
+  const releasedAt = new Date();
 
-  const claimed = await adminDb.runTransaction(async (tx) => {
+  const result = await adminDb.runTransaction(async (tx) => {
     const snap = await tx.get(orderRef);
     if (!snap.exists) throw new Error('Order not found');
     const order = snap.data()!;
-    if (order.escrowStatus === 'released' || order.escrowStatus === 'releasing') {
-      return { already: true as const, order };
+
+    if (order.escrowStatus === 'released') {
+      return {
+        already: true as const,
+        sellerEarnings: Number(order.sellerEarnings) || 0,
+        payoutStatus: order.payoutStatus || 'pay_on_collection',
+      };
     }
-    if (order.status !== 'delivered') {
-      throw new Error('Order must be delivered before escrow can be released');
+    if (order.escrowStatus === 'releasing') {
+      throw new Error('This order has an earlier incomplete release attempt and needs OGas support reconciliation.');
     }
+    if (order.status !== 'delivered') throw new Error('Order must be delivered before escrow can be released');
     if (order.disputeStatus === 'open' || order.disputed === true || order.cancelledAt) {
       throw new Error('This order is disputed or cancelled and cannot be released');
     }
-    if (order.paymentStatus !== 'paid' && order.status !== 'paid') {
-      throw new Error('Payment is not in escrow yet');
+    if (order.paymentStatus !== 'paid') throw new Error('Payment is not in escrow yet');
+    if (Number(order.cashBalance) > 0 && order.cashCollected !== true) {
+      throw new Error('Outstanding cash balance must be collected before escrow can be released');
     }
+
+    const sellerId = String(order.sellerId || '');
+    if (!sellerId) throw new Error('Seller account is missing; contact OGas support');
+    const orderTotalNaira = Number(order.totalAmount || order.total || order.totalPrice || 0);
+    const totalNaira = order.paymentMethod === 'split' && Number(order.onlineAmount) > 0
+      ? Number(order.onlineAmount)
+      : orderTotalNaira;
+    if (!Number.isFinite(totalNaira) || totalNaira <= 0) throw new Error('Order amount is invalid; contact OGas support');
+
+    const commission = Math.max(0, Number(order.ogasCommission ?? order.platformFee ?? 0) || 0);
+    const sellerEarnings = Math.max(totalNaira - commission, 0);
+    const ogasFeeAbsorbed = estimatePaystackFeeNaira(totalNaira);
+    const ogasNet = Math.max(commission - ogasFeeAbsorbed, 0);
+    const payoutStatus = 'pay_on_collection';
+    const actor = actorUid || releasedBy;
+    const role = releasedBy === 'buyer' ? 'buyer' : 'seller';
+    const sellerRef = adminDb.collection('sellers').doc(sellerId);
+    const secretRef = adminDb.collection('orderSecrets').doc(orderId);
+
     tx.update(orderRef, {
-      escrowStatus: 'releasing',
-      updatedAt: new Date(),
+      status: 'completed',
+      statusChangedBy: actor,
+      statusChangedAt: releasedAt,
+      statusHistory: FieldValue.arrayUnion({
+        status: 'completed', by: actor, role, at: releasedAt,
+      }),
+      escrowStatus: 'released',
+      payoutStatus,
+      transferRef: null,
+      commission,
+      sellerEarnings,
+      ogasFeeAbsorbed,
+      ogasNet,
+      releasedBy,
+      releasedAt,
+      buyerConfirmed: releasedBy === 'buyer',
+      updatedAt: releasedAt,
     });
-    return { already: false as const, order };
+    tx.set(sellerRef, {
+      totalEarnings: FieldValue.increment(sellerEarnings),
+      pendingPayout: FieldValue.increment(sellerEarnings),
+      totalOrders: FieldValue.increment(1),
+      updatedAt: releasedAt,
+    }, { merge: true });
+    tx.set(secretRef, {
+      doorCode: null,
+      releasedAt,
+      failedAttempts: 0,
+      lockedUntil: null,
+    }, { merge: true });
+
+    return { already: false as const, sellerEarnings, payoutStatus, order, sellerId };
   });
 
-  if (claimed.already) {
-    return { already: true, sellerEarnings: claimed.order.sellerEarnings || 0, payoutStatus: claimed.order.payoutStatus || 'pay_on_collection' };
-  }
-
-  const order = claimed.order;
-  const orderTotalNaira = Number(order.totalAmount || order.total || order.totalPrice || 0);
-  const totalNaira = order.paymentMethod === 'split' && Number(order.onlineAmount) > 0
-    ? Number(order.onlineAmount)
-    : orderTotalNaira;
-  const commission = Number(order.ogasCommission ?? order.platformFee ?? 0);
-  const sellerEarnings = Math.max(totalNaira - commission, 0);
-  const ogasFeeAbsorbed = estimatePaystackFeeNaira(totalNaira);
-  const ogasNet = Math.max(commission - ogasFeeAbsorbed, 0);
-  const payoutStatus = 'pay_on_collection';
-
-  await orderRef.update({
-    status: 'completed',
-    escrowStatus: 'released',
-    payoutStatus,
-    transferRef: null,
-    commission,
-    sellerEarnings,
-    ogasFeeAbsorbed,
-    ogasNet,
-    releasedBy,
-    releasedAt: new Date(),
-    buyerConfirmed: releasedBy === 'buyer',
-    updatedAt: new Date(),
-  });
-
-  await adminDb.collection('orderSecrets').doc(orderId).set(
-    { doorCode: null, releasedAt: new Date(), failedAttempts: 0, lockedUntil: null },
-    { merge: true },
-  );
-
-  const sellerRef = order.sellerId ? adminDb.collection('sellers').doc(order.sellerId) : null;
-  if (sellerRef) {
-    await sellerRef.set(
-      {
-        totalEarnings: FieldValue.increment(sellerEarnings),
-        pendingPayout: FieldValue.increment(sellerEarnings),
-        totalOrders: FieldValue.increment(1),
-        updatedAt: new Date(),
-      },
-      { merge: true },
-    );
+  if (result.already) {
+    return { already: true, sellerEarnings: result.sellerEarnings, payoutStatus: result.payoutStatus };
   }
 
   const shortId = orderId.slice(-6).toUpperCase();
-  if (order.buyerPhone) {
-    await sendSms(order.buyerPhone, `OGas: escrow released on order #${shortId}. Thank you.`);
-  }
-  const sellerSnap = sellerRef ? await sellerRef.get() : null;
-  const sellerPhone = order.sellerPhone || sellerSnap?.data()?.phone;
-  if (sellerPhone) {
-    await sendSms(
-      sellerPhone,
-      `OGas: order #${shortId} confirmed. N${sellerEarnings.toLocaleString()} recorded as your earnings — pay-on-collection, OGas settles with you directly.`,
-    );
+  const notifications: Promise<unknown>[] = [postSystemMessage(orderId, SYSTEM_COPY.released)];
+  if (result.order.buyerPhone) {
+    notifications.push(sendSms(result.order.buyerPhone, `OGas: escrow released on order #${shortId}. Thank you.`));
   }
 
-  await postSystemMessage(orderId, SYSTEM_COPY.released);
+  try {
+    const sellerSnap = await adminDb.collection('sellers').doc(result.sellerId).get();
+    const sellerPhone = result.order.sellerPhone || sellerSnap.data()?.phone;
+    if (sellerPhone) {
+      notifications.push(sendSms(
+        sellerPhone,
+        `OGas: order #${shortId} confirmed. N${result.sellerEarnings.toLocaleString()} recorded as your earnings — pay-on-collection, OGas settles with you directly.`,
+      ));
+    }
+  } catch (error) {
+    console.error('Escrow released; seller notification lookup failed:', error);
+  }
 
-  return { already: false, sellerEarnings, payoutStatus };
+  const notificationResults = await Promise.allSettled(notifications);
+  notificationResults.forEach((item) => {
+    if (item.status === 'rejected') console.error('Escrow released; notification failed:', item.reason);
+  });
+
+  return { already: false, sellerEarnings: result.sellerEarnings, payoutStatus: result.payoutStatus };
 }
