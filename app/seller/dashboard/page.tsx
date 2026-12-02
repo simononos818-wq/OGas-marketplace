@@ -20,6 +20,9 @@ const NAVY = '#16305e', TEAL = '#12a5b0';
 interface Order {
   cashBalance?: number;
   cashCollected?: boolean;
+  paymentMethod?: string;
+  escrowStatus?: string;
+  total?: number;
   id: string;
   buyerPhone: string;
   buyerAddress: string;
