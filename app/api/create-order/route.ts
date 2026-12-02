@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '../../../lib/firebase-admin';
-import { getMessaging } from 'firebase-admin/messaging';
 import { requireUser } from '../../../lib/require-user';
 import { hashDoorCode, makeDoorCode, formatDoorCode } from '../../../lib/door-code';
 import { sendSms } from '../../../lib/sms';
@@ -13,12 +12,16 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
+  let stage = 'authentication';
+  let orderCreated = false;
+  let createdOrderId: string | undefined;
   try {
     const user = await requireUser(req);
     if (!user) {
       return NextResponse.json({ success: false, message: 'Sign in required' }, { status: 401 });
     }
 
+    stage = 'request_validation';
     const body = await req.json();
     const {
       sellerId,
@@ -36,6 +39,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, message: 'Phone number is required' }, { status: 400 });
     }
 
+    stage = 'rate_limit';
     const rlRef = adminDb.collection('rateLimits').doc('order_' + user.uid);
     const allowed = await adminDb.runTransaction(async (tx) => {
       const snap = await tx.get(rlRef);
@@ -58,6 +62,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    stage = 'seller_lookup';
     const sellerSnap = await adminDb.collection('sellers').doc(sellerId).get();
     if (!sellerSnap.exists) {
       return NextResponse.json({ success: false, message: 'Seller not found' }, { status: 404 });
@@ -95,6 +100,7 @@ export async function POST(req: NextRequest) {
     // estimate for accounting, never charged to buyer or seller.
     const paystackFeeEstimate = isCash ? 0 : estimatePaystackFeeNaira(onlineAmount);
 
+    stage = 'buyer_profile';
     const userRef = adminDb.collection('users').doc(user.uid);
     await userRef.set(
       {
@@ -111,6 +117,7 @@ export async function POST(req: NextRequest) {
     const doorCode = isCash ? null : makeDoorCode();
     const doorCodeHash = doorCode ? hashDoorCode(orderId, doorCode) : null;
 
+    stage = 'order_write';
     await orderRef.set({
       buyerId: user.uid,
       userId: user.uid,
@@ -145,7 +152,11 @@ export async function POST(req: NextRequest) {
       updatedAt: new Date(),
     });
 
+    orderCreated = true;
+    createdOrderId = orderId;
+
     if (doorCode) {
+      stage = 'secret_write';
       await adminDb.collection('orderSecrets').doc(orderId).set({
         buyerId: user.uid,
         doorCode,
@@ -153,18 +164,32 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    await openOrderChat({
-      id: orderId,
-      buyerId: user.uid,
-      sellerId,
-      buyerName: buyerName || '',
-      sellerName: seller.businessName || 'Unknown Seller',
-      buyerPhone: phone,
-      sellerPhone: seller.phone || '',
-      gasSize: String(size),
-      quantity: qty,
-    });
+    // Chat is a companion feature, not the order itself. A chat failure must
+    // never make a successfully saved order look like a failed purchase.
+    let chatSetupPending = false;
+    stage = 'chat_setup';
+    try {
+      await openOrderChat({
+        id: orderId,
+        buyerId: user.uid,
+        sellerId,
+        buyerName: buyerName || '',
+        sellerName: seller.businessName || 'Unknown Seller',
+        buyerPhone: phone,
+        sellerPhone: seller.phone || '',
+        gasSize: String(size),
+        quantity: qty,
+      });
+    } catch (chatError: any) {
+      chatSetupPending = true;
+      console.error('create-order chat setup failed', {
+        orderId,
+        code: chatError?.code || 'unknown',
+        name: chatError?.name || 'Error',
+      });
+    }
 
+    stage = 'notifications';
     if (isCash) {
       await sendSms(
         phone,
@@ -183,9 +208,22 @@ export async function POST(req: NextRequest) {
       orderId,
       totalAmount,
       doorCode: doorCode ? formatDoorCode(doorCode) : null,
+      chatSetupPending,
     });
-  } catch (error) {
-    console.error('create-order', error);
-    return NextResponse.json({ success: false, message: 'Could not place order' }, { status: 500 });
+  } catch (error: any) {
+    console.error('create-order failed', {
+      stage,
+      orderCreated,
+      orderId: createdOrderId || null,
+      code: error?.code || 'unknown',
+      name: error?.name || 'Error',
+    });
+    return NextResponse.json({
+      success: false,
+      message: orderCreated
+        ? 'Your order was saved but could not finish setup. Check Orders before trying again.'
+        : 'We could not save your order. Please try again.',
+      ...(createdOrderId ? { orderId: createdOrderId } : {}),
+    }, { status: 500 });
   }
 }
