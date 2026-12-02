@@ -196,7 +196,11 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
       const res = await fetch('/api/order-status', { method: 'POST', headers, body: JSON.stringify({ orderId, status: newStatus, kgDelivered }) });
       const data = await res.json();
       if (!data.success) throw new Error(data.message);
-    } catch (err: any) { alert(err.message || 'Failed to update order. Try again.'); }
+      return true;
+    } catch (err: any) {
+      alert(err.message || 'Failed to update order. Try again.');
+      return false;
+    }
   };
 
   const unlockEscrow = async (orderId: string) => {
@@ -684,50 +688,35 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
                   </button>
                 </div>
               )}
-              {Number(order.cashBalance) > 0 && (
+              {(Number(order.cashBalance) > 0 || order.paymentMethod === 'cash' || order.escrowStatus === 'cod') && st === 'delivered' && (
                 <div className="mt-2 rounded-xl p-2.5" style={{ background: order.cashCollected ? '#e8f8f0' : '#fff7ed', border: '1.5px solid #fed7aa' }}>
                   <div className="flex justify-between text-[12px] font-extrabold" style={{ color: NAVY }}>
-                    <span>Collect cash on delivery</span>
-                    <span>{String.fromCharCode(8358)}{Number(order.cashBalance).toLocaleString()}</span>
+                    <span>Cash to collect</span>
+                    <span>{String.fromCharCode(8358)}{(Number(order.cashBalance) > 0 ? Number(order.cashBalance) : Number(order.totalAmount || order.total || 0)).toLocaleString()}</span>
                   </div>
-                  <button
-                    onClick={() => markCashCollected(order.id)}
-                    disabled={!!order.cashCollected}
+                  <p className="mt-1 text-[10px]" style={{ color: '#8a8f98' }}>Only confirm after the payment has actually been received.</p>
+                  <button onClick={() => markCashCollected(order.id)} disabled={!!order.cashCollected}
                     className="w-full mt-1.5 py-2 rounded-xl text-[12px] font-extrabold text-white disabled:opacity-60"
-                    style={{ background: order.cashCollected ? '#22c55e' : NAVY }}
-                  >
-                    {order.cashCollected ? 'Cash collected' : 'Mark cash collected'}
+                    style={{ background: order.cashCollected ? '#22c55e' : NAVY }}>
+                    {order.cashCollected ? 'Cash collected' : 'Confirm cash received'}
                   </button>
-                </div>
-              )}
-              {Number(order.cashBalance) > 0 && (
-                <div className="mt-2 rounded-xl p-2.5" style={{ background: order.cashCollected ? '#e8f8f0' : '#fff7ed', border: '1.5px solid #fed7aa' }}>
-                  <div className="flex justify-between text-[12px] font-extrabold" style={{ color: NAVY }}>
-                    <span>Collect cash on delivery</span>
-                    <span>{String.fromCharCode(8358)}{Number(order.cashBalance).toLocaleString()}</span>
-                  </div>
-                  <button
-                    onClick={() => markCashCollected(order.id)}
-                    disabled={!!order.cashCollected}
-                    className="w-full mt-1.5 py-2 rounded-xl text-[12px] font-extrabold text-white disabled:opacity-60"
-                    style={{ background: order.cashCollected ? '#22c55e' : NAVY }}
-                  >
-                    {order.cashCollected ? 'Cash collected' : 'Mark cash collected'}
-                  </button>
+                  {(order.paymentMethod === 'cash' || order.escrowStatus === 'cod') && order.cashCollected && (
+                    <button onClick={() => completeCash(order.id)}
+                      className="w-full mt-2 py-2 rounded-xl text-[12px] font-extrabold text-white"
+                      style={{ background: '#0fa958' }}>
+                      Complete cash order
+                    </button>
+                  )}
                 </div>
               )}
 
               {st === 'pending_cash' && (
-                <div className="px-3.5 pb-3.5 space-y-2">
-                  <p className="text-[10px]" style={{ color: '#8a8f98' }}>Cash order. Confirm only after you have the money in hand.</p>
-                  <button onClick={() => completeCash(order.id)}
-                    className="w-full text-white font-bold text-[12px] py-2.5 rounded-xl" style={{ background: '#0fa958' }}>
-                    Customer paid cash
-                  </button>
+                <div className="px-3.5 pb-3.5">
+                  <p className="text-[10px]" style={{ color: '#8a8f98' }}>Cash order. Accept the order, weigh and fill it, then record collection after the customer has paid.</p>
                 </div>
               )}
 
-              {['paid', 'confirmed', 'out_for_delivery', 'delivered'].includes(st) && (
+              {['paid', 'confirmed', 'out_for_delivery', 'delivered'].includes(st) && order.paymentMethod !== 'cash' && order.escrowStatus !== 'cod' && (
                 <div className="px-3.5 pb-3.5 space-y-2">
                   <p className="text-[10px] flex items-center gap-1" style={{ color: '#8a8f98' }}>
                     <KeyRound size={11} /> Ask the buyer for the Door Code — that is how you get paid.
@@ -782,8 +771,8 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
             <button
               onClick={async () => {
                 if (!weighKg || Number(weighKg) <= 0) { alert('Enter the kg on the scale'); return; }
-                await updateOrderStatus(weighOrder.id, 'delivered', weighKg);
-                setWeighOrder(null);
+                const updated = await updateOrderStatus(weighOrder.id, 'delivered', weighKg);
+                if (updated) setWeighOrder(null);
               }}
               className="w-full text-white font-black text-[15px] py-4 rounded-xl"
               style={{ background: TEAL, boxShadow: '0 4px 12px rgba(18,165,176,.4)' }}>
