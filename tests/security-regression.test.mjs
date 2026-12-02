@@ -101,3 +101,87 @@ test('customer receipt page loads only through the public receipt API', () => {
   assert.match(receiptPage, /cache: 'no-store'/);
   assert.doesNotMatch(receiptPage, /from ['"]firebase\/firestore['"]/);
 });
+
+
+const cashCollected = readFileSync(new URL('../app/api/cash-collected/route.ts', import.meta.url), 'utf8');
+const createOrderRoute = readFileSync(new URL('../app/api/create-order/route.ts', import.meta.url), 'utf8');
+const sellerDashboardPage = readFileSync(new URL('../app/seller/dashboard/page.tsx', import.meta.url), 'utf8');
+const checkout = readFileSync(new URL('../app/api/checkout/route.ts', import.meta.url), 'utf8');
+const webhook = readFileSync(new URL('../app/api/webhook/route.ts', import.meta.url), 'utf8');
+const verifyPayment = readFileSync(new URL('../app/api/verify-payment/route.ts', import.meta.url), 'utf8');
+
+test('cash collection is seller-owned, delivered-only, atomic and actor-audited', () => {
+  assert.match(cashCollected, /adminDb\\.runTransaction/);
+  assert.match(cashCollected, /order\\.sellerId !== user\\.uid/);
+  assert.match(cashCollected, /order\\.status !== 'delivered'/);
+  assert.match(cashCollected, /cashCollectedAmount: amount/);
+  assert.match(cashCollected, /cashCollectedBy: user\\.uid/);
+  assert.match(cashCollected, /cashCollectionHistory: FieldValue\\.arrayUnion/);
+});
+
+test('delivery weight is finite, bounded and written with a transactional status audit', () => {
+  assert.match(orderStatus, /Number\\.isFinite\\(kg\\)/);
+  assert.match(orderStatus, /Number\\(kg\\) > 100/);
+  assert.match(orderStatus, /adminDb\\.runTransaction/);
+  assert.match(orderStatus, /statusHistory: FieldValue\\.arrayUnion/);
+  assert.match(orderStatus, /weight_conflict/);
+});
+
+test('cash and split orders cannot complete before the cash balance is recorded', () => {
+  assert.match(releaseRoute, /current\\.cashCollected !== true/);
+  assert.match(releaseRoute, /Number\\(order\\.cashBalance\\) > 0 && order\\.cashCollected !== true/);
+  assert.match(releaseRoute, /Automatic completion time is missing or invalid/);
+  assert.match(releaseRoute, /statusHistory: FieldValue\\.arrayUnion/);
+});
+
+test('escrow release atomically updates the order, seller ledger and order secret', () => {
+  assert.match(escrow, /adminDb\\.runTransaction/);
+  assert.match(escrow, /escrowStatus: 'released'/);
+  assert.match(escrow, /pendingPayout: FieldValue\\.increment\\(sellerEarnings\\)/);
+  assert.match(escrow, /tx\\.set\\(secretRef/);
+  assert.match(escrow, /statusHistory: FieldValue\\.arrayUnion/);
+  assert.doesNotMatch(escrow, /tx\\.update\\(orderRef, \\{\\s*escrowStatus: 'releasing'/);
+});
+
+test('failed delivery update leaves the weigh modal open and cash-only orders have a collection step', () => {
+  assert.match(sellerDashboardPage, /return true;[\\s\\S]*return false;/);
+  assert.match(sellerDashboardPage, /const updated = await updateOrderStatus\\(weighOrder\\.id, 'delivered', weighKg\\);\\s*if \\(updated\\) setWeighOrder\\(null\\);/);
+  assert.match(sellerDashboardPage, /order\\.paymentMethod === 'cash' \\|\\| order\\.escrowStatus === 'cod'/);
+  assert.match(sellerDashboardPage, /Confirm cash received/);
+});
+
+test('marketplace orders are distinguishable from independent walk-in sales', () => {
+  assert.match(createOrderRoute, /source: 'marketplace'/);
+  assert.match(walkinSale, /source: 'walkin'/);
+});
+
+test('Paystack checkout derives price server-side and stores a canonical NGN payment intent', () => {
+  assert.match(checkout, /randomBytes\\(8\\)/);
+  assert.match(checkout, /amountKobo,/);
+  assert.match(checkout, /currency: 'NGN'/);
+  assert.match(checkout, /payment:\\s*\\{/);
+  assert.match(checkout, /orderBuyerId\\(current\\) !== user\\.uid/);
+  assert.doesNotMatch(checkout, /body\\.amount|amount != null/);
+  assert.doesNotMatch(checkout, /sellerId \\|\\| order\\.sellerId/);
+});
+
+test('Paystack webhook authenticates raw body and matches exact stored reference, NGN and kobo', () => {
+  assert.match(webhook, /createHmac\\('sha512'/);
+  assert.match(webhook, /timingSafeEqual/);
+  assert.match(webhook, /where\\('payment\\.reference', '==', reference\\)/);
+  assert.match(webhook, /payment\\.reference !== reference/);
+  assert.match(webhook, /payment\\.currency !== 'NGN'/);
+  assert.match(webhook, /Number\\(payment\\.amount\\) !== expected/);
+  assert.match(webhook, /adminDb\\.runTransaction/);
+  assert.match(webhook, /paymentStatus: 'paid'/);
+  assert.doesNotMatch(webhook, /250000|expectedKobo - 100|cardFeeKobo = Math\\.max/);
+});
+
+test('browser payment verification is buyer-only and cannot mutate payment state', () => {
+  assert.match(verifyPayment, /Only the buyer can check this payment/);
+  assert.match(verifyPayment, /callbackReference !== storedReference/);
+  assert.match(verifyPayment, /payment\\.currency !== 'NGN'/);
+  assert.match(verifyPayment, /Number\\(payment\\.amount\\) !== expectedKobo/);
+  assert.match(verifyPayment, /read-only/);
+  assert.doesNotMatch(verifyPayment, /orderRef\\.update|orderRef\\.set/);
+});
