@@ -141,6 +141,7 @@ export async function POST(req: NextRequest) {
       ogasCommission: platformFee,
       paystackFeeEstimate,
       usedSplitPayment: false,
+      source: 'marketplace',
       createdAt: new Date(),
       updatedAt: new Date(),
     });
