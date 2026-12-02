@@ -35,8 +35,6 @@ export default function HomePage() {
     );
   };
 
-  useEffect(() => { requestLocation(); }, []);
-
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
       setUid(u ? u.uid : null);
@@ -95,10 +93,10 @@ export default function HomePage() {
             <MapPin size={12} color="#fff" />
             <span className="text-left">
               <span className="block text-[10.5px] font-bold text-white leading-none">
-                {coords ? 'Near you' : 'Set location'}
+                {coords ? 'Nearby discovery on' : 'Discover nearby'}
               </span>
               <span className="block text-[8px] mt-0.5" style={{ color: '#8fa6c9' }}>
-                {coords ? 'Ughelli, Delta ▾' : 'Tap to choose ▾'}
+                {coords ? 'Gas sellers around you ▾' : 'Find gas sellers ▾'}
               </span>
             </span>
           </button>
@@ -119,28 +117,34 @@ export default function HomePage() {
                 style={{ background: 'rgba(255,255,255,.14)' }}>
                 <Flame size={28} color="#2dd4c2" />
               </div>
-              <h1 className="text-white font-black text-[18px] tracking-wide">Cooking gas refill near you</h1>
+              <h1 className="text-white font-black text-[18px] tracking-wide">Discover gas sellers nearby</h1>
               <p className="text-[11px] mt-1 mb-4" style={{ color: '#9fb4d8' }}>
-                See verified gas sellers around you with live per-kg prices
+                Find gas sellers and LPG plants around your current location
               </p>
               <button onClick={requestLocation}
                 className="w-full text-white font-extrabold text-[14px] py-3 rounded-xl flex items-center justify-center gap-2"
                 style={{ background: TEAL, boxShadow: '0 4px 12px rgba(18,165,176,.4)' }}>
                 <Navigation size={15} />
-                {locState === 'loading' ? 'Finding your area…' : locState === 'denied' ? 'Try location again' : 'Use my location'}
+                {locState === 'loading' ? 'Finding gas sellers…' : locState === 'denied' ? 'Try nearby discovery again' : 'Find gas sellers near me'}
               </button>
               <p className="text-[9px] mt-2.5" style={{ color: '#7e96b8' }}>
-                We only use your location to find the closest LPG. Nothing else.
+                Allow location so OGas can sort nearby sellers first. You can also browse by town without sharing it.
               </p>
               <Link href="/assistant" className="mt-3 flex min-h-[44px] items-center justify-center gap-1.5 text-[11px] font-bold" style={{ color: '#2dd4c2' }}>
                 <Sparkles size={14} /> Not sure how much to buy? Ask OGas AI →
               </Link>
-              {locState === 'denied' && (
-                <button onClick={() => setBrowseAll(true)}
-                  className="mt-3 text-[11px] font-bold underline" style={{ color: '#2dd4c2' }}>
-                  Or browse all sellers instead →
-                </button>
-              )}
+              <div className="mt-3 flex flex-col gap-2">
+                {locState === 'denied' && (
+                  <button onClick={() => setBrowseAll(true)}
+                    className="text-[11px] font-bold underline" style={{ color: '#2dd4c2' }}>
+                    Show currently verified sellers →
+                  </button>
+                )}
+                <Link href="/gas-sellers"
+                  className="text-[11px] font-bold underline" style={{ color: '#2dd4c2' }}>
+                  Browse gas businesses by town — no location required →
+                </Link>
+              </div>
             </div>
 
             <div className="grid grid-cols-3 gap-2 mb-3">
