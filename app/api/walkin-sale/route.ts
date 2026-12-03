@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '../../../lib/firebase-admin';
 import { requireUser } from '../../../lib/require-user';
+import { sellerVerified } from '../../../lib/fields';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -50,6 +51,13 @@ export async function POST(req: NextRequest) {
     }
 
     const seller = sellerSnap.data() || {};
+    if (seller.isApproved === false || !sellerVerified(seller)) {
+      return NextResponse.json(
+        { success: false, message: 'This store cannot record sales yet' },
+        { status: 400 }
+      );
+    }
+
     const orderRef = adminDb.collection('orders').doc();
     const shortId = orderRef.id.slice(-6).toUpperCase();
     const unitPrice = Math.round((totalAmount / kg) * 100) / 100;
