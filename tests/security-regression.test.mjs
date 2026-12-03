@@ -56,11 +56,16 @@ test('storage allows images only, keeps identity documents private, default-deni
   assert.doesNotMatch(storageRules, /allow read: if true;\s*\n\s*allow write: if false;/);
 });
 
-
 const walkinSale = readFileSync(new URL('../app/api/walkin-sale/route.ts', import.meta.url), 'utf8');
 const publicReceipt = readFileSync(new URL('../app/api/public-receipt/[token]/route.ts', import.meta.url), 'utf8');
 const receiptPage = readFileSync(new URL('../app/receipt/walkin/[token]/page.tsx', import.meta.url), 'utf8');
 const sellerDashboard = readFileSync(new URL('../app/seller/dashboard/page.tsx', import.meta.url), 'utf8');
+
+test('walk-in sales are restricted to verified, approved sellers', () => {
+  assert.match(walkinSale, /import \{ sellerVerified \} from ['"]\.\.\/\.\.\/\.\.\/lib\/fields['"]/);
+  assert.match(walkinSale, /seller\.isApproved === false \|\| !sellerVerified\(seller\)/);
+  assert.match(walkinSale, /This store cannot record sales yet/);
+});
 
 test('public walk-in receipts use high-entropy random tokens', () => {
   assert.match(walkinSale, /randomBytes\(32\)\.toString\('base64url'\)/);
