@@ -1,7 +1,8 @@
 // lib/notify.ts — order-event notifications for OGas.
 // Call notifyOrderEvent() AFTER the order write succeeds. Never block the
 // buyer's request on SMS: this is fire-and-forget with its own try/catch.
-import { sendSms, toE164Ng } from "./termii";
+import { toE164Ng } from "./termii";
+import { sendSms } from "./sms";
 import { adminDb } from "./firebase-admin";
 
 export type OrderEvent = "placed" | "confirmed" | "on_the_way" | "delivered" | "cancelled";
@@ -38,11 +39,11 @@ export async function notifyOrderEvent(order: NotifyOrder, event: OrderEvent) {
   const log: Record<string, unknown> = { orderId: order.id, event, at: new Date().toISOString() };
 
   const buyer = order.buyerPhone ? toE164Ng(order.buyerPhone) : null;
-  if (buyer) jobs.push(sendSms(buyer, BUYER_MSG[event](order)).then((r) => (log.buyer = r?.message ?? "sent")));
+  if (buyer) jobs.push(sendSms(buyer, BUYER_MSG[event](order)).then((r) => (log.buyer = r.sent ? "sent" : r.reason)));
 
   const seller = order.sellerPhone ? toE164Ng(order.sellerPhone) : null;
   if (seller && SELLER_MSG[event]) {
-    jobs.push(sendSms(seller, SELLER_MSG[event](order)).then((r) => (log.seller = r?.message ?? "sent")));
+    jobs.push(sendSms(seller, SELLER_MSG[event](order)).then((r) => (log.seller = r.sent ? "sent" : r.reason)));
   }
 
   const results = await Promise.allSettled(jobs);
