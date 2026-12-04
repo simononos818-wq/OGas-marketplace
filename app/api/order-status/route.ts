@@ -3,6 +3,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from '../../../lib/firebase-admin';
 import { requireUser } from '../../../lib/require-user';
 import { postSystemMessage } from '../../../lib/chat-server';
+import { notifyOrderEvent } from '../../../lib/notify';
 
 // Walk-in-first: from 'confirmed' a seller may go straight to 'delivered'
 // (weigh & fill at the station) or via 'out_for_delivery' if they deliver.
@@ -86,5 +87,32 @@ export async function POST(req: NextRequest) {
 
   await snap.ref.update(update);
   await postSystemMessage(orderId, status);
+
+  // Firebase Functions cannot be redeployed on the current Spark plan.
+  // Send lifecycle SMS from this server route after the order write succeeds;
+  // never let a Termii failure undo or block the order-status update.
+  const notificationEvent =
+    status === 'confirmed' ? 'confirmed' :
+    status === 'out_for_delivery' ? 'on_the_way' :
+    status === 'delivered' ? 'delivered' : null;
+
+  if (notificationEvent) {
+    const item = Array.isArray(order.items) ? order.items[0] : undefined;
+    const baseKg = Number(order.gasSize ?? order.kg ?? item?.size ?? 0);
+    const quantity = Math.max(1, Number(order.quantity ?? item?.quantity ?? 1) || 1);
+    const deliveredKg = Number(kgDelivered);
+    void notifyOrderEvent({
+      id: orderId,
+      buyerPhone: order.buyerPhone || order.customerPhone || order.phone,
+      buyerName: order.buyerName || order.customerName,
+      sellerPhone: order.sellerPhone,
+      sellerName: order.sellerName,
+      kg: status === 'delivered' ? deliveredKg : baseKg * quantity,
+      total: Number(order.totalAmount ?? order.total ?? order.totalPrice ?? 0),
+    }, notificationEvent).catch((error) => {
+      console.error('order-status SMS notification failed:', error);
+    });
+  }
+
   return NextResponse.json({ success: true });
 }
