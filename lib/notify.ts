@@ -30,6 +30,7 @@ const BUYER_MSG: Record<OrderEvent, (o: NotifyOrder) => string> = {
 
 const SELLER_MSG: Partial<Record<OrderEvent, (o: NotifyOrder) => string>> = {
   placed: (o) => `OGas: NEW ORDER #${o.id.slice(0, 6)} — ${o.kg}kg, ${naira(o.total)}. Open Seller Studio to accept.`,
+  delivered: (o) => `OGas: order #${o.id.slice(0, 6)} marked delivered. Recorded weight: ${o.kg}kg.`,
 };
 
 /** Fire-and-forget: logs to Firestore `messageLog`, never throws into the caller. */
