@@ -92,7 +92,16 @@ export default function ShopsPage() {
         </div>
       </header>
 
-      <div className="px-3 pt-4 space-y-2.5">
+      <div className="px-3 pt-4">
+        <Link href="/seller/claim" className="flex items-center justify-between gap-3 rounded-2xl p-3.5 mb-3 border" style={{ background: '#e8f8f8', borderColor: '#b8e7e8' }}>
+          <div className="min-w-0">
+            <p className="text-[12px] font-extrabold" style={{ color: NAVY }}>Own a gas shop in Delta?</p>
+            <p className="text-[10px] mt-0.5" style={{ color: '#526477' }}>Claim your business and join OGas</p>
+          </div>
+          <span className="shrink-0 rounded-xl px-3 py-2 text-[10px] font-extrabold text-white" style={{ background: TEAL }}>CLAIM SHOP</span>
+        </Link>
+      </div>
+      <div className="px-3 pt-1 space-y-2.5">
         {loading ? (
           <div className="space-y-2.5">
             {[0, 1, 2].map((i) => <div key={i} className="h-[76px] bg-white rounded-2xl animate-pulse" />)}
