@@ -25,7 +25,7 @@ export default function WalkInSaleButton({ shopId }: Props) {
   const [phone, setPhone] = useState<string>("");
   const [clientSaleId, setClientSaleId] = useState(newClientSaleId);
   const [saving, setSaving] = useState(false);
-  const [done, setDone] = useState<{ count: number; amount: number; payment: Payment } | null>(null);
+  const [done, setDone] = useState<{ count: number; amount: number; payment: Payment; receiptUrl: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   function reset() {
@@ -60,7 +60,7 @@ export default function WalkInSaleButton({ shopId }: Props) {
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || data.error || "Could not complete the sale.");
-      setDone({ count: data.walkinsToday, amount: Number(data.amountReceived), payment: data.paymentType });
+      setDone({ count: data.walkinsToday, amount: Number(data.amountReceived), payment: data.paymentType, receiptUrl: String(data.receiptUrl || '') });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Did not complete. Try again.");
     } finally {
@@ -125,6 +125,11 @@ export default function WalkInSaleButton({ shopId }: Props) {
         <div style={{ fontSize: "0.9rem", color: "#666", marginTop: 6 }}>
           Today&apos;s walk-ins: {done.count}
         </div>
+        {done.receiptUrl && (
+          <a href={done.receiptUrl} target="_blank" rel="noopener noreferrer" style={{ display: "block", marginTop: 12, padding: 13, borderRadius: 10, background: TEAL, color: "#fff", fontWeight: 800, textDecoration: "none" }}>
+            Open customer receipt
+          </a>
+        )}
         <button
           onClick={() => { reset(); }}
           style={{
