@@ -144,3 +144,33 @@ test('Seller Studio listens to live seller inventory and preserves unsaved stock
   assert.match(sellerDashboard, /if \(!stockDirty && typeof data\.kgInStock === 'number'\)/);
   assert.match(sellerDashboard, /stockAdjustmentKg: stock - stockBase/);
 });
+
+const legacyWalkinApi = readFileSync(new URL('../app/api/walkin/route.ts', import.meta.url), 'utf8');
+const walkinButton = readFileSync(new URL('../components/WalkInSaleButton.tsx', import.meta.url), 'utf8');
+
+test('all seller walk-in entry points use the same stock-safe order and receipt transaction', () => {
+  assert.match(walkinButton, /fetch\("\\/api\\/walkin-sale"/);
+  assert.match(walkinButton, /totalAmount: parseFloat\(amount\)/);
+  assert.match(walkinButton, /clientSaleId/);
+  assert.match(sellerDashboard, /fetch\('\/api\/walkin-sale'/);
+  assert.match(sellerDashboard, /paymentType: 'cash'/);
+  assert.match(sellerDashboard, /clientSaleId: walkinClientSaleId/);
+  assert.match(legacyWalkinApi, /recordWalkinSale\(forwarded\)/);
+});
+
+test('walk-in sale is idempotent and writes inventory, order, receipt and reporting records atomically', () => {
+  assert.match(walkinSale, /orders'\)\.doc\(/);
+  assert.match(walkinSale, /walkins'\)\.doc\(/);
+  assert.match(walkinSale, /tx\.get\(orderRef\)/);
+  assert.match(walkinSale, /tx\.get\(walkinRef\)/);
+  assert.match(walkinSale, /clientSaleId/);
+  assert.match(walkinSale, /tx\.update\(sellerRef, \{ kgInStock: nextStock/);
+  assert.match(walkinSale, /tx\.create\(orderRef/);
+  assert.match(walkinSale, /tx\.create\(walkinRef/);
+  assert.match(walkinSale, /paymentType === 'transfer'/);
+});
+
+test('walk-in public receipt supports both cash and confirmed bank transfer', () => {
+  assert.match(publicReceipt, /Bank transfer/);
+  assert.match(publicReceipt, /transferConfirmed === true/);
+});
