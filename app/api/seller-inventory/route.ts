@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '../../../lib/firebase-admin';
 import { requireUser } from '../../../lib/require-user';
 import { sellerVerified } from '../../../lib/fields';
+import { MIN_PRICE_PER_KG, MAX_PRICE_PER_KG } from '../../../lib/pricing';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -14,8 +15,8 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => ({}));
     const pricePerKg = Number(body.pricePerKg);
     const stockAdjustmentKg = Number(body.stockAdjustmentKg);
-    if (!Number.isFinite(pricePerKg) || pricePerKg <= 0 || !Number.isFinite(stockAdjustmentKg)) {
-      return NextResponse.json({ success: false, message: 'Enter a valid price and stock adjustment' }, { status: 400 });
+    if (!Number.isFinite(pricePerKg) || pricePerKg < MIN_PRICE_PER_KG || pricePerKg > MAX_PRICE_PER_KG || !Number.isFinite(stockAdjustmentKg)) {
+      return NextResponse.json({ success: false, message: `Price must be between ₦${MIN_PRICE_PER_KG.toLocaleString()} and ₦${MAX_PRICE_PER_KG.toLocaleString()}, with a valid stock adjustment` }, { status: 400 });
     }
 
     const sellerRef = adminDb.collection('sellers').doc(user.uid);
