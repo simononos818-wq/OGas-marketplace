@@ -95,8 +95,8 @@ export default function WalkInReceiptPage() {
       `Date: ${formattedDate}`,
       `Gas delivered: ${receipt.kgDelivered} kg`,
       `Price per kg: ${money(receipt.pricePerKg)}`,
-      `Total cash collected: ${money(receipt.totalAmount)}`,
-      'Payment: Cash collected',
+      `Total received: ${money(receipt.totalAmount)}`,
+      `Payment: ${receipt.paymentMethod}`,
       'Delivery: Pickup',
       'Thank you for choosing OGas.',
       'https://ogaslpgmarketplace.com',
@@ -184,7 +184,7 @@ export default function WalkInReceiptPage() {
             </p>
             <div className="mt-5 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold">
               <CheckCircle className="h-4 w-4 text-emerald-300" />
-              Cash collected
+              Payment received
             </div>
           </div>
 
@@ -240,7 +240,7 @@ export default function WalkInReceiptPage() {
               </div>
               <div className="mt-2 border-t border-slate-200 pt-4">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="font-bold">Cash collected</span>
+                  <span className="font-bold">Amount received</span>
                   <span className="text-xl font-black text-[#12a5b0]">
                     {money(receipt.totalAmount)}
                   </span>
@@ -251,7 +251,7 @@ export default function WalkInReceiptPage() {
             <div className="mt-5 space-y-3 text-sm">
               <div className="flex justify-between">
                 <span className="text-slate-500">Payment method</span>
-                <span className="font-semibold">Cash</span>
+                <span className="font-semibold">{receipt.paymentMethod}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Fulfilment</span>
@@ -260,7 +260,7 @@ export default function WalkInReceiptPage() {
               <div className="flex justify-between">
                 <span className="text-slate-500">Payment status</span>
                 <span className="font-semibold text-emerald-700">
-                  Collected
+                  Confirmed
                 </span>
               </div>
             </div>
