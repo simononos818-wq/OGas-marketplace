@@ -46,20 +46,20 @@ export default function WalkInSaleButton({ shopId }: Props) {
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch("/api/walkin", {
+      const res = await fetch("/api/walkin-sale", {
         method: "POST",
         headers: await authHeaders(),
         body: JSON.stringify({
           shopId,
           kg: parseFloat(kg),
-          amount: parseFloat(amount),
+          totalAmount: parseFloat(amount),
           paymentType: payment,
-          customerPhone: phone.trim() || undefined,
+          buyerPhone: phone.trim() || undefined,
           clientSaleId,
         }),
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error || "Could not complete the sale.");
+      if (!res.ok || !data.success) throw new Error(data.message || data.error || "Could not complete the sale.");
       setDone({ count: data.walkinsToday, amount: Number(data.amountReceived), payment: data.paymentType });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Did not complete. Try again.");
