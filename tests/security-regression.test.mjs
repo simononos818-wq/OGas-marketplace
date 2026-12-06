@@ -74,8 +74,8 @@ test('walk-in receipt lookup validates token format and sale eligibility', () =>
   assert.match(publicReceipt, /order\.source !== 'walkin'/);
   assert.match(publicReceipt, /order\.walkin !== true/);
   assert.match(publicReceipt, /order\.status !== 'completed'/);
-  assert.match(publicReceipt, /order\.cashCollected !== true/);
-  assert.match(publicReceipt, /order\.paymentMethod !== 'cash'/);
+  assert.match(publicReceipt, /order.paymentMethod === 'cash' && order.cashCollected === true/);
+  assert.match(publicReceipt, /order.paymentMethod === 'transfer' && order.transferConfirmed === true/);
 });
 
 test('public receipt validates positive values and amount arithmetic', () => {
