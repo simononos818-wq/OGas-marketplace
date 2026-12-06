@@ -125,6 +125,9 @@ test('walk-in sales deduct stock in the same transaction as receipt creation', (
   assert.match(walkinSale, /adminDb\.runTransaction/);
   assert.match(walkinSale, /kgInStock: nextStock/);
   assert.match(walkinSale, /inventoryDeducted: true/);
+  assert.match(walkinSale, /currentStock \+ 0\.000001 < kg/);
+  assert.match(walkinSale, /Insufficient stock/);
+  assert.match(walkinSale, /status = \/insufficient stock\/i\.test\(message\) \? 409/);
   assert.match(walkinSale, /publicReceiptToken/);
 });
 
