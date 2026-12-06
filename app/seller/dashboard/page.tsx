@@ -129,6 +129,8 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
   const [isOpen, setIsOpen] = useState(sellerData?.isActive !== false);
   const [price, setPrice] = useState<string>(String(sellerData?.pricePerKg || ''));
   const [stock, setStock] = useState<number>(sellerData?.kgInStock ?? 50);
+  const [stockBase, setStockBase] = useState<number>(sellerData?.kgInStock ?? 50);
+  const [stockDirty, setStockDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
 
@@ -141,6 +143,22 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
       if (typeof d.kgInStock === 'number') setStock(d.kgInStock);
     }
   };
+
+  // Keep Seller Studio synchronized with order and walk-in inventory deductions.
+  // Preserve unsaved manual adjustments until the seller saves them.
+  useEffect(() => {
+    const unsubscribe = onSnapshot(doc(db, 'sellers', userId), (snapshot) => {
+      if (!snapshot.exists()) return;
+      const data = snapshot.data();
+      setIsOpen(data.isActive !== false);
+      if (data.pricePerKg) setPrice(String(data.pricePerKg));
+      if (!stockDirty && typeof data.kgInStock === 'number') {
+        setStock(data.kgInStock);
+        setStockBase(data.kgInStock);
+      }
+    });
+    return () => unsubscribe();
+  }, [userId, stockDirty]);
 
   /* live open/closed toggle — instant marketplace visibility */
   const toggleOpen = async () => {
@@ -157,11 +175,18 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
     }
     setSaving(true);
     try {
-      await updateDoc(doc(db, 'sellers', userId), {
-        pricePerKg: p,
-        kgInStock: stock,
-        updatedAt: new Date().toISOString()
+      const headers = await authHeaders();
+      const res = await fetch('/api/seller-inventory', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ pricePerKg: p, stockAdjustmentKg: stock - stockBase }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || 'Could not save inventory');
+      const latestStock = Number(data.kgInStock);
+      setStock(latestStock);
+      setStockBase(latestStock);
+      setStockDirty(false);
       setSavedFlash(true);
       setTimeout(() => setSavedFlash(false), 2000);
     } catch (err: any) {
@@ -547,14 +572,14 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
 
           <label className="block text-[11px] font-bold mb-1.5" style={{ color: NAVY }}>Gas in stock (kg)</label>
           <div className="flex items-center gap-3 mb-4">
-            <button onClick={() => setStock(Math.max(0, stock - 5))}
+            <button onClick={() => { setStock(Math.max(0, stock - 5)); setStockDirty(true); }}
               className="w-10 h-10 rounded-xl flex items-center justify-center text-white"
               style={{ background: NAVY }}><Minus size={16} /></button>
             <div className="flex-1 text-center">
               <span className="text-[26px] font-black" style={{ color: TEAL }}>{stock}</span>
               <span className="text-[11px] font-bold ml-1" style={{ color: '#8a8f98' }}>kg</span>
             </div>
-            <button onClick={() => setStock(stock + 5)}
+            <button onClick={() => { setStock(stock + 5); setStockDirty(true); }}
               className="w-10 h-10 rounded-xl flex items-center justify-center text-white"
               style={{ background: TEAL }}><Plus size={16} /></button>
           </div>
