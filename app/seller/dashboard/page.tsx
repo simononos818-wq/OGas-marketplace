@@ -17,6 +17,10 @@ import { MIN_PRICE_PER_KG, MAX_PRICE_PER_KG } from '@/lib/pricing';
 
 const NAVY = '#16305e', TEAL = '#12a5b0';
 
+function newWalkinSaleId() {
+  return `walkin-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 interface Order {
   cashBalance?: number;
   cashCollected?: boolean;
@@ -92,6 +96,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
   const [walkinKg, setWalkinKg] = useState('');
   const [walkinTotal, setWalkinTotal] = useState('');
   const [walkinPhone, setWalkinPhone] = useState('');
+  const [walkinClientSaleId, setWalkinClientSaleId] = useState(() => newWalkinSaleId());
   const [savingWalkin, setSavingWalkin] = useState(false);
   const [walkinReceiptUrl, setWalkinReceiptUrl] = useState('');
   const [receiptCopyStatus, setReceiptCopyStatus] = useState('');
@@ -304,7 +309,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
       const res = await fetch('/api/walkin-sale', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ kg, totalAmount: total, buyerPhone: walkinPhone }),
+        body: JSON.stringify({ kg, totalAmount: total, buyerPhone: walkinPhone, paymentType: 'cash', clientSaleId: walkinClientSaleId }),
       });
       const data = await res.json().catch(() => ({}));
       if (data.success && data.receiptUrl) {
@@ -314,6 +319,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
         setWalkinKg('');
         setWalkinTotal('');
         setWalkinPhone('');
+        setWalkinClientSaleId(newWalkinSaleId());
       } else {
         alert(data.message || 'Could not record sale');
       }
