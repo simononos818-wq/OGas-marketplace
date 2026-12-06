@@ -101,3 +101,46 @@ test('customer receipt page loads only through the public receipt API', () => {
   assert.match(receiptPage, /cache: 'no-store'/);
   assert.doesNotMatch(receiptPage, /from ['"]firebase\/firestore['"]/);
 });
+
+
+const inventoryRoute = readFileSync(new URL('../app/api/seller-inventory/route.ts', import.meta.url), 'utf8');
+const cashReleaseRoute = releaseRoute;
+
+test('paid escrow completion deducts weighed seller inventory exactly once in the escrow transaction', () => {
+  assert.match(escrow, /tx\.get\(sellerRef\)/);
+  assert.match(escrow, /order\.inventoryDeducted !== true/);
+  assert.match(escrow, /inventoryDeductedKg: inventoryKg/);
+  assert.match(escrow, /kgInStock: nextStock/);
+  assert.match(escrow, /escrowStatus: 'releasing'/);
+});
+
+test('cash order completion deducts inventory exactly once atomically with completion', () => {
+  assert.match(cashReleaseRoute, /adminDb\.runTransaction/);
+  assert.match(cashReleaseRoute, /freshOrder\.inventoryDeducted !== true/);
+  assert.match(cashReleaseRoute, /status: 'completed'/);
+  assert.match(cashReleaseRoute, /inventoryDeducted: true/);
+});
+
+test('walk-in sales deduct stock in the same transaction as receipt creation', () => {
+  assert.match(walkinSale, /adminDb\.runTransaction/);
+  assert.match(walkinSale, /kgInStock: nextStock/);
+  assert.match(walkinSale, /inventoryDeducted: true/);
+  assert.match(walkinSale, /currentStock \+ 0\.000001 < kg/);
+  assert.match(walkinSale, /Insufficient stock/);
+  assert.match(walkinSale, /status = \/insufficient stock\/i\.test\(message\) \? 409/);
+  assert.match(walkinSale, /publicReceiptToken/);
+});
+
+test('seller inventory adjustments are authenticated and transactionally applied as a delta', () => {
+  assert.match(inventoryRoute, /requireUser\(req\)/);
+  assert.match(inventoryRoute, /adminDb\.runTransaction/);
+  assert.match(inventoryRoute, /currentStock \+ stockAdjustmentKg/);
+  assert.match(inventoryRoute, /nextStock < 0/);
+  assert.match(inventoryRoute, /MIN_PRICE_PER_KG/);
+});
+
+test('Seller Studio listens to live seller inventory and preserves unsaved stock adjustments', () => {
+  assert.match(sellerDashboard, /onSnapshot\(doc\(db, 'sellers', userId\)/);
+  assert.match(sellerDashboard, /if \(!stockDirty && typeof data\.kgInStock === 'number'\)/);
+  assert.match(sellerDashboard, /stockAdjustmentKg: stock - stockBase/);
+});

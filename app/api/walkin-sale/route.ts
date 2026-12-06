@@ -40,7 +40,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const sellerSnap = await adminDb.collection('sellers').doc(user.uid).get();
+    const sellerRef = adminDb.collection('sellers').doc(user.uid);
+    const sellerSnap = await sellerRef.get();
 
     if (!sellerSnap.exists) {
       return NextResponse.json(
@@ -56,7 +57,20 @@ export async function POST(req: NextRequest) {
     const publicReceiptToken = `wr_${randomBytes(32).toString('base64url')}`;
     const now = new Date();
 
-    await orderRef.set({
+    await adminDb.runTransaction(async (tx) => {
+      const currentSellerSnap = await tx.get(sellerRef);
+      if (!currentSellerSnap.exists) throw new Error('Seller profile not found');
+      const currentSeller = currentSellerSnap.data() || {};
+      const currentStock = Math.max(0, Number(currentSeller.kgInStock) || 0);
+      if (currentStock + 0.000001 < kg) {
+        throw new Error(`Insufficient stock: only ${currentStock.toFixed(2)} kg available`);
+      }
+      const nextStock = Math.round((currentStock - kg) * 1000) / 1000;
+      tx.update(sellerRef, {
+        kgInStock: nextStock,
+        updatedAt: now,
+      });
+      tx.set(orderRef, {
       sellerId: user.uid,
       sellerName: seller.businessName || 'OGas Seller',
       sellerPhone: seller.phone || '',
@@ -86,8 +100,12 @@ export async function POST(req: NextRequest) {
       ogasCommissionPercent: 0,
       usedSplitPayment: false,
       publicReceiptToken,
+      inventoryDeducted: true,
+      inventoryDeductedKg: kg,
+      inventoryDeductedAt: now,
       createdAt: now,
       updatedAt: now,
+      });
     });
 
     const receiptUrl = `https://ogaslpgmarketplace.com/receipt/walkin/${publicReceiptToken}`;
@@ -100,10 +118,11 @@ export async function POST(req: NextRequest) {
     });
   } catch (error) {
     console.error('Walk-in sale recording failed:', error);
-
+    const message = error instanceof Error ? error.message : 'Could not record walk-in sale';
+    const status = /insufficient stock/i.test(message) ? 409 : /seller profile not found/i.test(message) ? 404 : 500;
     return NextResponse.json(
-      { success: false, message: 'Could not record walk-in sale' },
-      { status: 500 }
+      { success: false, message },
+      { status }
     );
   }
 }
