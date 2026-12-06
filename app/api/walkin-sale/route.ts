@@ -41,7 +41,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const sellerSnap = await adminDb.collection('sellers').doc(user.uid).get();
+    const sellerRef = adminDb.collection('sellers').doc(user.uid);
+    const sellerSnap = await sellerRef.get();
 
     if (!sellerSnap.exists) {
       return NextResponse.json(
@@ -64,7 +65,18 @@ export async function POST(req: NextRequest) {
     const publicReceiptToken = `wr_${randomBytes(32).toString('base64url')}`;
     const now = new Date();
 
-    await orderRef.set({
+    await adminDb.runTransaction(async (tx) => {
+      const currentSellerSnap = await tx.get(sellerRef);
+      if (!currentSellerSnap.exists) throw new Error('Seller profile not found');
+      const currentSeller = currentSellerSnap.data() || {};
+      const currentStock = Math.max(0, Number(currentSeller.kgInStock) || 0);
+      const nextStock = Math.max(0, currentStock - kg);
+      tx.update(sellerRef, {
+        kgInStock: nextStock,
+        ...(currentStock < kg ? { inventoryShortfallKg: Number(currentSeller.inventoryShortfallKg || 0) + (kg - currentStock) } : {}),
+        updatedAt: now,
+      });
+      tx.set(orderRef, {
       sellerId: user.uid,
       sellerName: seller.businessName || 'OGas Seller',
       sellerPhone: seller.phone || '',
@@ -94,8 +106,13 @@ export async function POST(req: NextRequest) {
       ogasCommissionPercent: 0,
       usedSplitPayment: false,
       publicReceiptToken,
+      inventoryDeducted: true,
+      inventoryDeductedKg: kg,
+      inventoryDeductedAt: now,
+      inventoryShortfallKg: Math.max(0, kg - currentStock),
       createdAt: now,
       updatedAt: now,
+      });
     });
 
     const receiptUrl = `https://ogaslpgmarketplace.com/receipt/walkin/${publicReceiptToken}`;
