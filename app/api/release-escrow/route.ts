@@ -39,15 +39,61 @@ export async function POST(req: NextRequest) {
       if (order.disputeStatus === 'open' || order.disputed === true || order.cancelledAt) {
         return NextResponse.json({ success: false, message: 'This order is disputed or cancelled' }, { status: 409 });
       }
-      await orderRef.update({
-        status: 'completed',
-        escrowStatus: 'cod_done',
-        releasedBy: order.buyerId === user.uid ? 'buyer' : 'seller',
-        releasedAt: new Date(),
-        updatedAt: new Date(),
+      const completed = await adminDb.runTransaction(async (tx) => {
+        const freshOrderSnap = await tx.get(orderRef);
+        if (!freshOrderSnap.exists) throw new Error('Order not found');
+        const freshOrder = freshOrderSnap.data()!;
+        if (freshOrder.sellerId !== order.sellerId || (freshOrder.buyerId !== user.uid && freshOrder.sellerId !== user.uid)) {
+          throw new Error('Not your order');
+        }
+        if (freshOrder.status === 'completed' || freshOrder.escrowStatus === 'cod_done') {
+          return { already: true };
+        }
+        if (freshOrder.status !== 'delivered') {
+          throw new Error('Order must be delivered before it can be completed');
+        }
+        if (freshOrder.disputeStatus === 'open' || freshOrder.disputed === true || freshOrder.cancelledAt) {
+          throw new Error('This order is disputed or cancelled');
+        }
+
+        const sellerRef = adminDb.collection('sellers').doc(String(freshOrder.sellerId || ''));
+        const sellerSnap = await tx.get(sellerRef);
+        if (!sellerSnap.exists) throw new Error('Seller inventory record not found');
+        if (freshOrder.inventoryDeducted !== true) {
+          const item = Array.isArray(freshOrder.items) ? freshOrder.items[0] : undefined;
+          const orderedKg = Number(freshOrder.gasSize ?? freshOrder.kg ?? item?.size ?? 0)
+            * Math.max(1, Number(freshOrder.quantity ?? item?.quantity ?? 1) || 1);
+          const weighedKg = Number(freshOrder.kgDelivered);
+          const inventoryKg = Number.isFinite(weighedKg) && weighedKg > 0 ? weighedKg : orderedKg;
+          if (!Number.isFinite(inventoryKg) || inventoryKg <= 0) throw new Error('Order has no valid delivered weight');
+
+          const seller = sellerSnap.data() || {};
+          const currentStock = Math.max(0, Number(seller.kgInStock) || 0);
+          const nextStock = Math.max(0, currentStock - inventoryKg);
+          tx.update(sellerRef, {
+            kgInStock: nextStock,
+            ...(currentStock < inventoryKg ? { inventoryShortfallKg: Number(seller.inventoryShortfallKg || 0) + (inventoryKg - currentStock) } : {}),
+            updatedAt: new Date(),
+          });
+          tx.update(orderRef, {
+            inventoryDeducted: true,
+            inventoryDeductedKg: inventoryKg,
+            inventoryDeductedAt: new Date(),
+            inventoryShortfallKg: Math.max(0, inventoryKg - currentStock),
+          });
+        }
+
+        tx.update(orderRef, {
+          status: 'completed',
+          escrowStatus: 'cod_done',
+          releasedBy: freshOrder.buyerId === user.uid ? 'buyer' : 'seller',
+          releasedAt: new Date(),
+          updatedAt: new Date(),
+        });
+        return { already: false };
       });
-      await postSystemMessage(orderId, SYSTEM_COPY.cash_done);
-      return NextResponse.json({ success: true, message: 'Cash order completed' });
+      if (!completed.already) await postSystemMessage(orderId, SYSTEM_COPY.cash_done);
+      return NextResponse.json({ success: true, already: completed.already, message: 'Cash order completed' });
     }
 
     if (order.escrowStatus === 'released' || order.escrowStatus === 'releasing') {
