@@ -81,6 +81,37 @@ export async function paySellerFromEscrow(orderId: string, releasedBy: string) {
     if (order.paymentStatus !== 'paid' && order.status !== 'paid') {
       throw new Error('Payment is not in escrow yet');
     }
+    const sellerRef = adminDb.collection('sellers').doc(String(order.sellerId || ''));
+    const sellerSnap = await tx.get(sellerRef);
+    if (!sellerSnap.exists) throw new Error('Seller inventory record not found');
+
+    // Deduct weighed delivery once, atomically with claiming escrow release.
+    const item = Array.isArray(order.items) ? order.items[0] : undefined;
+    const orderedKg = Number(order.gasSize ?? order.kg ?? item?.size ?? 0)
+      * Math.max(1, Number(order.quantity ?? item?.quantity ?? 1) || 1);
+    const deliveredKg = Number(order.kgDelivered);
+    const inventoryKg = Number.isFinite(deliveredKg) && deliveredKg > 0 ? deliveredKg : orderedKg;
+    if (!Number.isFinite(inventoryKg) || inventoryKg <= 0) {
+      throw new Error('Order has no valid delivered weight for inventory deduction');
+    }
+
+    if (order.inventoryDeducted !== true) {
+      const seller = sellerSnap.data() || {};
+      const currentStock = Math.max(0, Number(seller.kgInStock) || 0);
+      const nextStock = Math.max(0, currentStock - inventoryKg);
+      tx.update(sellerRef, {
+        kgInStock: nextStock,
+        ...(currentStock < inventoryKg ? { inventoryShortfallKg: Number(seller.inventoryShortfallKg || 0) + (inventoryKg - currentStock) } : {}),
+        updatedAt: new Date(),
+      });
+      tx.update(orderRef, {
+        inventoryDeducted: true,
+        inventoryDeductedKg: inventoryKg,
+        inventoryDeductedAt: new Date(),
+        inventoryShortfallKg: Math.max(0, inventoryKg - currentStock),
+      });
+    }
+
     tx.update(orderRef, {
       escrowStatus: 'releasing',
       updatedAt: new Date(),
