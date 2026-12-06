@@ -45,8 +45,10 @@ export async function GET(
       order.source !== 'walkin' ||
       order.walkin !== true ||
       order.status !== 'completed' ||
-      order.cashCollected !== true ||
-      order.paymentMethod !== 'cash'
+      !(
+        (order.paymentMethod === 'cash' && order.cashCollected === true) ||
+        (order.paymentMethod === 'transfer' && order.transferConfirmed === true)
+      )
     ) {
       return notFound();
     }
@@ -85,8 +87,8 @@ export async function GET(
           pricePerKg,
           totalAmount,
           deliveryType: 'Pickup',
-          paymentMethod: 'Cash',
-          cashCollected: true,
+          paymentMethod: order.paymentMethod === 'transfer' ? 'Bank transfer' : 'Cash',
+          cashCollected: order.cashCollected === true,
           createdAt: date && !Number.isNaN(date.getTime())
             ? date.toISOString()
             : null,
