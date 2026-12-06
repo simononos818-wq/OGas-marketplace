@@ -10,9 +10,9 @@ export const dynamic = 'force-dynamic';
 type PaymentType = 'cash' | 'transfer';
 
 function normalizeNgPhone(raw: string): string | null {
-  const digits = raw.replace(/\\D/g, '');
-  if (/^0[7-9]0\\d{8}$/.test(digits)) return '234' + digits.slice(1);
-  if (/^234[7-9]0\\d{8}$/.test(digits)) return digits;
+  const digits = raw.replace(/\D/g, '');
+  if (/^0[7-9]0\d{8}$/.test(digits)) return '234' + digits.slice(1);
+  if (/^234[7-9]0\d{8}$/.test(digits)) return digits;
   return null;
 }
 
