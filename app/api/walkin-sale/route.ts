@@ -80,6 +80,7 @@ export async function POST(req: NextRequest) {
       const shortId = orderRef.id.slice(-6).toUpperCase();
       const common = {
         sellerId: user.uid,
+        shopId: user.uid,
         sellerName: seller.businessName || 'OGas Seller',
         kg,
         amountNaira: totalAmount,
