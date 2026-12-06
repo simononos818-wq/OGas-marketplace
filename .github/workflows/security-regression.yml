@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, feature/secure-walkin-receipts]
   push:
-    branches: [security/ogas-firestore-order-hardening]
+    branches: [security/ogas-firestore-order-hardening, fix/seller-inventory-auto-deduction]
 
 jobs:
   security-regression:
