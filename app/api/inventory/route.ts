@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
       if (seller.isApproved === false || !sellerVerified(seller)) {
         throw Object.assign(new Error('Your seller account is not approved to update marketplace inventory.'), { status: 403 });
       }
-      const current = Number(seller.kgInStock);
+      const current = seller.kgInStock === undefined || seller.kgInStock === null ? 0 : Number(seller.kgInStock);
       if (!Number.isFinite(current) || current < 0) {
         throw Object.assign(new Error('Your current stock balance is not available. Refresh your store and try again.'), { status: 409 });
       }
