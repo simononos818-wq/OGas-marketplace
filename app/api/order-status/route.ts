@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
 
   const orderRef = adminDb.collection('orders').doc(orderId);
   const now = new Date();
-  let orderForNotifications: FirebaseFirestore.DocumentData | undefined;
+  let orderForNotifications: Record<string, any> | undefined;
   let nextStock: number | undefined;
   let alreadyApplied = false;
 
@@ -91,7 +91,11 @@ export async function POST(req: NextRequest) {
     });
 
     if (alreadyApplied) return NextResponse.json({ success: true, already: true, kgInStock: null });
-    await postSystemMessage(orderId, status);
+    try {
+      await postSystemMessage(orderId, status);
+    } catch (error) {
+      console.error('order-status system message failed after committed update:', error);
+    }
 
     const notificationEvent =
       status === 'confirmed' ? 'confirmed' :
