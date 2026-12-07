@@ -33,7 +33,9 @@
     "@types/react-dom": "^19.0.0",
     "postcss": "^8.5.15",
     "tailwindcss": "^4.3.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "eslint": "^8.57.1",
+    "eslint-config-next": "15.5.14"
   },
   "overrides": {
     "jose": "4.15.9",
