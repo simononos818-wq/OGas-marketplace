@@ -35,7 +35,6 @@ interface Order {
   status: string;
   paymentStatus: string;
   paymentMethod?: string;
-  cashCollected?: boolean;
   paystackRef: string;
   createdAt: any;
 }
