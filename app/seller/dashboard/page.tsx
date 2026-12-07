@@ -454,6 +454,16 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
         </div>
       </div>
 
+      <div className="px-4 pt-3">
+        <Link href="/seller/sales-book" className="flex items-center justify-between rounded-2xl bg-white p-4 shadow-sm border border-slate-100">
+          <span className="flex items-center gap-3">
+            <span className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: '#e8f7f7' }}><Banknote size={20} color={TEAL} /></span>
+            <span><span className="block text-[13px] font-extrabold" style={{ color: NAVY }}>SALES BOOK</span><span className="block text-[10px] mt-0.5" style={{ color: '#8a8f98' }}>Daily sales, kg sold and downloadable records</span></span>
+          </span>
+          <span className="text-sm font-bold" style={{ color: TEAL }}>OPEN →</span>
+        </Link>
+      </div>
+
       <div className="px-4 pt-3 space-y-3">
           <div className="rounded-2xl p-4 bg-white" style={{ boxShadow: '0 1px 3px rgba(20,30,50,.06)' }}>
             <div className="flex items-center gap-2 mb-1">
