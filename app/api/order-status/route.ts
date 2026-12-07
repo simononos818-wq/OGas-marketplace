@@ -51,6 +51,9 @@ export async function POST(req: NextRequest) {
       if (status === 'delivered' && order.status === 'delivered' &&
           order.stockDeductedAt && Number(order.stockDeductedKg) === kg &&
           Number(order.kgDelivered) === kg) {
+        const sellerSnap = await tx.get(adminDb.collection('sellers').doc(user.uid));
+        const currentStock = Number(sellerSnap.data()?.kgInStock);
+        nextStock = Number.isFinite(currentStock) ? currentStock : undefined;
         alreadyApplied = true;
         return;
       }
@@ -90,7 +93,7 @@ export async function POST(req: NextRequest) {
       tx.update(orderRef, update);
     });
 
-    if (alreadyApplied) return NextResponse.json({ success: true, already: true, kgInStock: null });
+    if (alreadyApplied) return NextResponse.json({ success: true, already: true, ...(nextStock !== undefined ? { kgInStock: nextStock } : {}) });
     try {
       await postSystemMessage(orderId, status);
     } catch (error) {
