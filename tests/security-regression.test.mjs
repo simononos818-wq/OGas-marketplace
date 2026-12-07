@@ -106,3 +106,32 @@ test('customer receipt page loads only through the public receipt API', () => {
   assert.match(receiptPage, /cache: 'no-store'/);
   assert.doesNotMatch(receiptPage, /from ['"]firebase\/firestore['"]/);
 });
+
+
+const walkinRoute = readFileSync(new URL('../app/api/walkin/route.ts', import.meta.url), 'utf8');
+const cashCollectedRoute = readFileSync(new URL('../app/api/cash-collected/route.ts', import.meta.url), 'utf8');
+
+test('marketplace fulfillment atomically deducts weighed stock exactly once', () => {
+  assert.match(orderStatus, /adminDb\.runTransaction/);
+  assert.match(orderStatus, /tx\.get\(sellerRef\)/);
+  assert.match(orderStatus, /stockDeductedAt/);
+  assert.match(orderStatus, /stockDeductedKg/);
+  assert.match(orderStatus, /tx\.update\(sellerRef, \{ kgInStock: nextStock/);
+  assert.match(orderStatus, /order\.status === 'delivered'/);
+});
+
+test('both traditional walk-in ledgers deduct stock transactionally and support retries', () => {
+  assert.match(walkinRoute, /adminDb\.runTransaction/);
+  assert.match(walkinRoute, /tx\.get\(sellerRef\)/);
+  assert.match(walkinRoute, /tx\.update\(sellerRef, \{ kgInStock: nextStock/);
+  assert.match(walkinRoute, /existing\.exists/);
+  assert.match(walkinSale, /clientSaleId/);
+  assert.match(walkinSale, /adminDb\.runTransaction/);
+  assert.match(walkinSale, /stockDeductedAt/);
+  assert.match(walkinSale, /tx\.update\(sellerRef, \{ kgInStock: nextStock/);
+});
+
+test('cash pickup cannot be completed until seller confirms counter payment', () => {
+  assert.match(cashCollectedRoute, /order\.paymentMethod === 'cash' && order\.deliveryType === 'pickup'/);
+  assert.match(releaseRoute, /order\.deliveryType === 'pickup' && order\.paymentMethod === 'cash' && order\.cashCollected !== true/);
+});
