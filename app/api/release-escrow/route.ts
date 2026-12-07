@@ -36,6 +36,9 @@ export async function POST(req: NextRequest) {
       if (order.status !== 'delivered') {
         return NextResponse.json({ success: false, message: 'Order must be delivered before it can be completed' }, { status: 400 });
       }
+      if (order.deliveryType === 'pickup' && order.paymentMethod === 'cash' && order.cashCollected !== true) {
+        return NextResponse.json({ success: false, message: 'Seller must confirm cash was received at the counter before completing this pickup.' }, { status: 409 });
+      }
       if (order.disputeStatus === 'open' || order.disputed === true || order.cancelledAt) {
         return NextResponse.json({ success: false, message: 'This order is disputed or cancelled' }, { status: 409 });
       }
