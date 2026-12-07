@@ -17,6 +17,12 @@ import { MIN_PRICE_PER_KG, MAX_PRICE_PER_KG } from '@/lib/pricing';
 
 const NAVY = '#16305e', TEAL = '#12a5b0';
 
+function newWalkinSaleId() {
+  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
+
 interface Order {
   cashBalance?: number;
   cashCollected?: boolean;
@@ -91,6 +97,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
   const [walkinKg, setWalkinKg] = useState('');
   const [walkinTotal, setWalkinTotal] = useState('');
   const [walkinPhone, setWalkinPhone] = useState('');
+  const [walkinSaleId, setWalkinSaleId] = useState(newWalkinSaleId);
   const [savingWalkin, setSavingWalkin] = useState(false);
   const [walkinReceiptUrl, setWalkinReceiptUrl] = useState('');
   const [receiptCopyStatus, setReceiptCopyStatus] = useState('');
@@ -196,6 +203,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
       const res = await fetch('/api/order-status', { method: 'POST', headers, body: JSON.stringify({ orderId, status: newStatus, kgDelivered }) });
       const data = await res.json();
       if (!data.success) throw new Error(data.message);
+      if (typeof data.kgInStock === 'number' && Number.isFinite(data.kgInStock)) setStock(data.kgInStock);
     } catch (err: any) { alert(err.message || 'Failed to update order. Try again.'); }
   };
 
@@ -268,7 +276,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
       const res = await fetch('/api/walkin-sale', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ kg, totalAmount: total, buyerPhone: walkinPhone }),
+        body: JSON.stringify({ kg, totalAmount: total, buyerPhone: walkinPhone, clientSaleId: walkinSaleId }),
       });
       const data = await res.json().catch(() => ({}));
       if (data.success && data.receiptUrl) {
@@ -278,6 +286,8 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
         setWalkinKg('');
         setWalkinTotal('');
         setWalkinPhone('');
+        setWalkinSaleId(newWalkinSaleId());
+        if (typeof data.kgInStock === 'number' && Number.isFinite(data.kgInStock)) setStock(data.kgInStock);
       } else {
         alert(data.message || 'Could not record sale');
       }
@@ -560,7 +570,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
           </span>
           <span className="text-[18px]" style={{ color: '#c3cbd4' }}>›</span>
         </Link>
-        <WalkInSaleButton shopId={userId} />
+        <WalkInSaleButton shopId={userId} onStockUpdated={(value) => setStock(value)} />
       </div>
 
       {/* ===== STATS ===== */}
