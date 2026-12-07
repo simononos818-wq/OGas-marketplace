@@ -1,0 +1,22 @@
+name: Inventory and security regression tests
+
+on:
+  pull_request:
+    branches:
+      - feature/secure-walkin-receipts
+  push:
+    branches:
+      - feature/atomic-inventory-ledger
+
+jobs:
+  security-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run security and inventory regression tests
+        run: npm run test:security
