@@ -34,6 +34,8 @@ interface Order {
   deliveryType: string;
   status: string;
   paymentStatus: string;
+  paymentMethod?: string;
+  cashCollected?: boolean;
   paystackRef: string;
   createdAt: any;
 }
@@ -299,11 +301,33 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
   };
 
   const completeCash = async (orderId: string) => {
+    const order = orders.find((item) => item.id === orderId);
     try {
       const headers = await authHeaders();
+      if (order?.status === 'pending_cash') {
+        if (order.deliveryType === 'pickup' && order.paymentMethod === 'cash') {
+          const cashRes = await fetch('/api/cash-collected', { method: 'POST', headers, body: JSON.stringify({ orderId }) });
+          const cashData = await cashRes.json().catch(() => ({}));
+          if (!cashData.success) throw new Error(cashData.message || 'Confirm the cash received at the counter.');
+        }
+        const acceptRes = await fetch('/api/order-status', { method: 'POST', headers, body: JSON.stringify({ orderId, status: 'confirmed' }) });
+        const acceptData = await acceptRes.json().catch(() => ({}));
+        if (!acceptData.success) throw new Error(acceptData.message || 'Could not accept cash order');
+        setOrders((prev) => prev.map((item) => item.id === orderId
+          ? { ...item, status: 'confirmed', ...(order.deliveryType === 'pickup' ? { cashCollected: true } : {}) }
+          : item));
+        return;
+      }
+
+      if (order?.status === 'delivered' && order.paymentMethod === 'cash' && !order.cashCollected) {
+        const cashRes = await fetch('/api/cash-collected', { method: 'POST', headers, body: JSON.stringify({ orderId }) });
+        const cashData = await cashRes.json().catch(() => ({}));
+        if (!cashData.success) throw new Error(cashData.message || 'Could not confirm cash received');
+      }
       const res = await fetch('/api/release-escrow', { method: 'POST', headers, body: JSON.stringify({ orderId, action: 'cash' }) });
       const data = await res.json();
-      if (!data.success) throw new Error(data.message);
+      if (!data.success) throw new Error(data.message || 'Could not complete cash order');
+      setOrders((prev) => prev.map((item) => item.id === orderId ? { ...item, status: 'completed', cashCollected: true } : item));
     } catch (err: any) { alert(err.message || 'Could not complete cash order'); }
   };
 
@@ -729,10 +753,23 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
 
               {st === 'pending_cash' && (
                 <div className="px-3.5 pb-3.5 space-y-2">
-                  <p className="text-[10px]" style={{ color: '#8a8f98' }}>Cash order. Confirm only after you have the money in hand.</p>
+                  <p className="text-[10px]" style={{ color: '#8a8f98' }}>
+                    {order.deliveryType === 'pickup'
+                      ? 'For shop pickup, confirm the customer has paid at your counter before accepting.'
+                      : 'Accept this cash-on-delivery order; confirm cash only after delivery.'}
+                  </p>
                   <button onClick={() => completeCash(order.id)}
                     className="w-full text-white font-bold text-[12px] py-2.5 rounded-xl" style={{ background: '#0fa958' }}>
-                    Customer paid cash
+                    {order.deliveryType === 'pickup' ? 'Cash received — accept pickup' : 'Accept cash delivery'}
+                  </button>
+                </div>
+              )}
+              {st === 'delivered' && order.paymentMethod === 'cash' && (
+                <div className="px-3.5 pb-3.5">
+                  <button onClick={() => completeCash(order.id)}
+                    className="w-full text-white font-bold text-[12px] py-2.5 rounded-xl"
+                    style={{ background: order.cashCollected ? '#0fa958' : NAVY }}>
+                    {order.cashCollected ? 'Complete cash order' : 'Confirm cash received & complete'}
                   </button>
                 </div>
               )}
