@@ -68,7 +68,7 @@ service cloud.firestore {
       allow update: if isAdmin() || (
         signedIn() && request.auth.uid == sellerId &&
         !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-          'isApproved', 'verified', 'isVerified', 'status', 'sellerStatus',
+          'isApproved', 'verified', 'isVerified', 'status', 'sellerStatus', 'kgInStock', 'inventoryUpdatedAt',
           'level', 'gates', 'approvalNotes', 'completedOrders',
           'accountNumber', 'bankCode', 'bankName', 'accountName',
           'bankResolved', 'bankUpdatedAt', 'paystackRecipientCode', 'bankLocked'
