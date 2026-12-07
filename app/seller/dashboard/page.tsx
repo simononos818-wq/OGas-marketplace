@@ -135,7 +135,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
   /* --- inventory state (editable) --- */
   const [isOpen, setIsOpen] = useState(sellerData?.isActive !== false);
   const [price, setPrice] = useState<string>(String(sellerData?.pricePerKg || ''));
-  const [stock, setStock] = useState<number>(sellerData?.kgInStock ?? 50);
+  const [stock, setStock] = useState<number>(sellerData?.kgInStock ?? 0);
   const [stockBaseline, setStockBaseline] = useState<number>(sellerData?.kgInStock ?? 50);
   const [saving, setSaving] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
