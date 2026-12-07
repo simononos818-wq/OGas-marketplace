@@ -106,3 +106,45 @@ test('customer receipt page loads only through the public receipt API', () => {
   assert.match(receiptPage, /cache: 'no-store'/);
   assert.doesNotMatch(receiptPage, /from ['"]firebase\/firestore['"]/);
 });
+
+
+const walkinRoute = readFileSync(new URL('../app/api/walkin/route.ts', import.meta.url), 'utf8');
+const cashCollectedRoute = readFileSync(new URL('../app/api/cash-collected/route.ts', import.meta.url), 'utf8');
+
+test('marketplace fulfillment atomically deducts weighed stock exactly once', () => {
+  assert.match(orderStatus, /adminDb\.runTransaction/);
+  assert.match(orderStatus, /tx\.get\(sellerRef\)/);
+  assert.match(orderStatus, /stockDeductedAt/);
+  assert.match(orderStatus, /stockDeductedKg/);
+  assert.match(orderStatus, /tx\.update\(sellerRef, \{ kgInStock: nextStock/);
+  assert.match(orderStatus, /order\.status === 'delivered'/);
+});
+
+test('both traditional walk-in ledgers deduct stock transactionally and support retries', () => {
+  assert.match(walkinRoute, /adminDb\.runTransaction/);
+  assert.match(walkinRoute, /tx\.get\(sellerRef\)/);
+  assert.match(walkinRoute, /tx\.update\(sellerRef, \{ kgInStock: nextStock/);
+  assert.match(walkinRoute, /existing\.exists/);
+  assert.match(walkinSale, /clientSaleId/);
+  assert.match(walkinSale, /adminDb\.runTransaction/);
+  assert.match(walkinSale, /stockDeductedAt/);
+  assert.match(walkinSale, /tx\.update\(sellerRef, \{ kgInStock: nextStock/);
+});
+
+test('cash pickup cannot be completed until seller confirms counter payment', () => {
+  assert.match(cashCollectedRoute, /order\.paymentMethod === 'cash' && order\.deliveryType === 'pickup'/);
+  assert.match(releaseRoute, /order\.deliveryType === 'pickup' && order\.paymentMethod === 'cash' && order\.cashCollected !== true/);
+});
+
+
+const inventoryRoute = readFileSync(new URL('../app/api/inventory/route.ts', import.meta.url), 'utf8');
+
+test('seller inventory writes are server-owned and reject stale browser balances', () => {
+  assert.match(rules, /'kgInStock', 'inventoryUpdatedAt'/);
+  assert.match(inventoryRoute, /adminDb\.runTransaction/);
+  assert.match(inventoryRoute, /expectedStock/);
+  assert.match(inventoryRoute, /Math\.abs\(current - expectedStock\)/);
+  assert.match(inventoryRoute, /isValidPricePerKg/);
+  assert.match(sellerDashboard, /fetch\('\/api\/inventory'/);
+  assert.doesNotMatch(sellerDashboard, /updateDoc\(doc\(db, 'sellers', userId\), \{[\s\S]{0,120}kgInStock/);
+});

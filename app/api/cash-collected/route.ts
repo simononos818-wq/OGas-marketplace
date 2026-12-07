@@ -5,27 +5,49 @@ import { requireUser } from '../../../lib/require-user';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-// Seller marks the cash balance of a split order as collected at the door.
+// Seller confirms money physically received. Pure cash pickup may be confirmed
+// at the counter before fulfilment; split/COD balances are confirmed at delivery.
 export async function POST(req: NextRequest) {
   try {
     const user = await requireUser(req);
     if (!user) return NextResponse.json({ success: false, message: 'Sign in required' }, { status: 401 });
     const body = await req.json().catch(() => ({}));
-    const orderId = String(body.orderId || '');
+    const orderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
     if (!orderId) return NextResponse.json({ success: false, message: 'Missing orderId' }, { status: 400 });
 
     const ref = adminDb.collection('orders').doc(orderId);
-    const snap = await ref.get();
-    if (!snap.exists) return NextResponse.json({ success: false, message: 'Order not found' }, { status: 404 });
-    const order: any = snap.data();
-    if (order.sellerId !== user.uid) return NextResponse.json({ success: false, message: 'Not your order' }, { status: 403 });
-    if (!(Number(order.cashBalance) > 0)) return NextResponse.json({ success: false, message: 'No cash balance on this order' }, { status: 400 });
-    if (order.cashCollected) return NextResponse.json({ success: true, already: true });
+    const result = await adminDb.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw Object.assign(new Error('Order not found'), { status: 404 });
+      const order = snap.data()!;
+      if (order.sellerId !== user.uid) throw Object.assign(new Error('Not your order'), { status: 403 });
 
-    await ref.update({ cashCollected: true, cashCollectedAt: new Date(), updatedAt: new Date() });
-    return NextResponse.json({ success: true });
-  } catch (e) {
-    console.error(e);
-    return NextResponse.json({ success: false }, { status: 500 });
+      const isPureCashPickup = order.paymentMethod === 'cash' && order.deliveryType === 'pickup';
+      const isCashBalance = Number(order.cashBalance) > 0;
+      const isCashOnDelivery = order.paymentMethod === 'cash' && order.deliveryType !== 'pickup';
+
+      if (!isPureCashPickup && !isCashBalance && !isCashOnDelivery) {
+        throw Object.assign(new Error('This order has no cash payment to confirm.'), { status: 400 });
+      }
+      if (isCashBalance && order.status !== 'delivered') {
+        throw Object.assign(new Error('Confirm the cash balance after delivery.'), { status: 409 });
+      }
+      if (isCashOnDelivery && order.status !== 'delivered') {
+        throw Object.assign(new Error('Confirm cash after the customer receives the delivery.'), { status: 409 });
+      }
+      if (order.status === 'completed' || order.cancelledAt || order.disputeStatus === 'open' || order.disputed === true) {
+        throw Object.assign(new Error('This order cannot accept a cash confirmation.'), { status: 409 });
+      }
+      if (order.cashCollected === true) return { already: true };
+      tx.update(ref, { cashCollected: true, cashCollectedAt: new Date(), updatedAt: new Date() });
+      return { already: false };
+    });
+
+    return NextResponse.json({ success: true, already: result.already });
+  } catch (error) {
+    const e = error as Error & { status?: number };
+    if (e.status) return NextResponse.json({ success: false, message: e.message }, { status: e.status });
+    console.error('cash-collected failed', error);
+    return NextResponse.json({ success: false, message: 'Could not confirm cash collection' }, { status: 500 });
   }
 }

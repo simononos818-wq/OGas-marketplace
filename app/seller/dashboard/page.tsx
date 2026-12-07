@@ -17,6 +17,12 @@ import { MIN_PRICE_PER_KG, MAX_PRICE_PER_KG } from '@/lib/pricing';
 
 const NAVY = '#16305e', TEAL = '#12a5b0';
 
+function newWalkinSaleId() {
+  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
+
 interface Order {
   cashBalance?: number;
   cashCollected?: boolean;
@@ -28,6 +34,7 @@ interface Order {
   deliveryType: string;
   status: string;
   paymentStatus: string;
+  paymentMethod?: string;
   paystackRef: string;
   createdAt: any;
 }
@@ -91,6 +98,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
   const [walkinKg, setWalkinKg] = useState('');
   const [walkinTotal, setWalkinTotal] = useState('');
   const [walkinPhone, setWalkinPhone] = useState('');
+  const [walkinSaleId, setWalkinSaleId] = useState(newWalkinSaleId);
   const [savingWalkin, setSavingWalkin] = useState(false);
   const [walkinReceiptUrl, setWalkinReceiptUrl] = useState('');
   const [receiptCopyStatus, setReceiptCopyStatus] = useState('');
@@ -127,7 +135,8 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
   /* --- inventory state (editable) --- */
   const [isOpen, setIsOpen] = useState(sellerData?.isActive !== false);
   const [price, setPrice] = useState<string>(String(sellerData?.pricePerKg || ''));
-  const [stock, setStock] = useState<number>(sellerData?.kgInStock ?? 50);
+  const [stock, setStock] = useState<number>(sellerData?.kgInStock ?? 0);
+  const [stockBaseline, setStockBaseline] = useState<number>(sellerData?.kgInStock ?? 50);
   const [saving, setSaving] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
 
@@ -137,7 +146,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
       const d = snap.data();
       setIsOpen(d.isActive !== false);
       if (d.pricePerKg) setPrice(String(d.pricePerKg));
-      if (typeof d.kgInStock === 'number') setStock(d.kgInStock);
+      if (typeof d.kgInStock === 'number') { setStock(d.kgInStock); setStockBaseline(d.kgInStock); }
     }
   };
 
@@ -156,11 +165,22 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
     }
     setSaving(true);
     try {
-      await updateDoc(doc(db, 'sellers', userId), {
-        pricePerKg: p,
-        kgInStock: stock,
-        updatedAt: new Date().toISOString()
+      const headers = await authHeaders();
+      const res = await fetch('/api/inventory', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ pricePerKg: p, kgInStock: stock, expectedStock: stockBaseline }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!data.success) {
+        if (typeof data.kgInStock === 'number' && Number.isFinite(data.kgInStock)) {
+          setStock(data.kgInStock);
+          setStockBaseline(data.kgInStock);
+        }
+        throw new Error(data.message || 'Could not save inventory');
+      }
+      setStock(data.kgInStock);
+      setStockBaseline(data.kgInStock);
       setSavedFlash(true);
       setTimeout(() => setSavedFlash(false), 2000);
     } catch (err: any) {
@@ -196,6 +216,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
       const res = await fetch('/api/order-status', { method: 'POST', headers, body: JSON.stringify({ orderId, status: newStatus, kgDelivered }) });
       const data = await res.json();
       if (!data.success) throw new Error(data.message);
+      if (typeof data.kgInStock === 'number' && Number.isFinite(data.kgInStock)) { setStock(data.kgInStock); setStockBaseline(data.kgInStock); }
     } catch (err: any) { alert(err.message || 'Failed to update order. Try again.'); }
   };
 
@@ -268,7 +289,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
       const res = await fetch('/api/walkin-sale', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ kg, totalAmount: total, buyerPhone: walkinPhone }),
+        body: JSON.stringify({ kg, totalAmount: total, buyerPhone: walkinPhone, clientSaleId: walkinSaleId }),
       });
       const data = await res.json().catch(() => ({}));
       if (data.success && data.receiptUrl) {
@@ -278,6 +299,8 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
         setWalkinKg('');
         setWalkinTotal('');
         setWalkinPhone('');
+        setWalkinSaleId(newWalkinSaleId());
+        if (typeof data.kgInStock === 'number' && Number.isFinite(data.kgInStock)) setStock(data.kgInStock);
       } else {
         alert(data.message || 'Could not record sale');
       }
@@ -289,11 +312,33 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
   };
 
   const completeCash = async (orderId: string) => {
+    const order = orders.find((item) => item.id === orderId);
     try {
       const headers = await authHeaders();
+      if (order?.status === 'pending_cash') {
+        if (order.deliveryType === 'pickup' && order.paymentMethod === 'cash') {
+          const cashRes = await fetch('/api/cash-collected', { method: 'POST', headers, body: JSON.stringify({ orderId }) });
+          const cashData = await cashRes.json().catch(() => ({}));
+          if (!cashData.success) throw new Error(cashData.message || 'Confirm the cash received at the counter.');
+        }
+        const acceptRes = await fetch('/api/order-status', { method: 'POST', headers, body: JSON.stringify({ orderId, status: 'confirmed' }) });
+        const acceptData = await acceptRes.json().catch(() => ({}));
+        if (!acceptData.success) throw new Error(acceptData.message || 'Could not accept cash order');
+        setOrders((prev) => prev.map((item) => item.id === orderId
+          ? { ...item, status: 'confirmed', ...(order.deliveryType === 'pickup' ? { cashCollected: true } : {}) }
+          : item));
+        return;
+      }
+
+      if (order?.status === 'delivered' && order.paymentMethod === 'cash' && !order.cashCollected) {
+        const cashRes = await fetch('/api/cash-collected', { method: 'POST', headers, body: JSON.stringify({ orderId }) });
+        const cashData = await cashRes.json().catch(() => ({}));
+        if (!cashData.success) throw new Error(cashData.message || 'Could not confirm cash received');
+      }
       const res = await fetch('/api/release-escrow', { method: 'POST', headers, body: JSON.stringify({ orderId, action: 'cash' }) });
       const data = await res.json();
-      if (!data.success) throw new Error(data.message);
+      if (!data.success) throw new Error(data.message || 'Could not complete cash order');
+      setOrders((prev) => prev.map((item) => item.id === orderId ? { ...item, status: 'completed', cashCollected: true } : item));
     } catch (err: any) { alert(err.message || 'Could not complete cash order'); }
   };
 
@@ -560,7 +605,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
           </span>
           <span className="text-[18px]" style={{ color: '#c3cbd4' }}>›</span>
         </Link>
-        <WalkInSaleButton shopId={userId} />
+        <WalkInSaleButton shopId={userId} onStockUpdated={(value) => { setStock(value); setStockBaseline(value); }} />
       </div>
 
       {/* ===== STATS ===== */}
@@ -684,23 +729,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
                   </button>
                 </div>
               )}
-              {Number(order.cashBalance) > 0 && (
-                <div className="mt-2 rounded-xl p-2.5" style={{ background: order.cashCollected ? '#e8f8f0' : '#fff7ed', border: '1.5px solid #fed7aa' }}>
-                  <div className="flex justify-between text-[12px] font-extrabold" style={{ color: NAVY }}>
-                    <span>Collect cash on delivery</span>
-                    <span>{String.fromCharCode(8358)}{Number(order.cashBalance).toLocaleString()}</span>
-                  </div>
-                  <button
-                    onClick={() => markCashCollected(order.id)}
-                    disabled={!!order.cashCollected}
-                    className="w-full mt-1.5 py-2 rounded-xl text-[12px] font-extrabold text-white disabled:opacity-60"
-                    style={{ background: order.cashCollected ? '#22c55e' : NAVY }}
-                  >
-                    {order.cashCollected ? 'Cash collected' : 'Mark cash collected'}
-                  </button>
-                </div>
-              )}
-              {Number(order.cashBalance) > 0 && (
+              {Number(order.cashBalance) > 0 && st === 'delivered' && (
                 <div className="mt-2 rounded-xl p-2.5" style={{ background: order.cashCollected ? '#e8f8f0' : '#fff7ed', border: '1.5px solid #fed7aa' }}>
                   <div className="flex justify-between text-[12px] font-extrabold" style={{ color: NAVY }}>
                     <span>Collect cash on delivery</span>
@@ -717,12 +746,26 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
                 </div>
               )}
 
+
               {st === 'pending_cash' && (
                 <div className="px-3.5 pb-3.5 space-y-2">
-                  <p className="text-[10px]" style={{ color: '#8a8f98' }}>Cash order. Confirm only after you have the money in hand.</p>
+                  <p className="text-[10px]" style={{ color: '#8a8f98' }}>
+                    {order.deliveryType === 'pickup'
+                      ? 'For shop pickup, confirm the customer has paid at your counter before accepting.'
+                      : 'Accept this cash-on-delivery order; confirm cash only after delivery.'}
+                  </p>
                   <button onClick={() => completeCash(order.id)}
                     className="w-full text-white font-bold text-[12px] py-2.5 rounded-xl" style={{ background: '#0fa958' }}>
-                    Customer paid cash
+                    {order.deliveryType === 'pickup' ? 'Cash received — accept pickup' : 'Accept cash delivery'}
+                  </button>
+                </div>
+              )}
+              {st === 'delivered' && order.paymentMethod === 'cash' && (
+                <div className="px-3.5 pb-3.5">
+                  <button onClick={() => completeCash(order.id)}
+                    className="w-full text-white font-bold text-[12px] py-2.5 rounded-xl"
+                    style={{ background: order.cashCollected ? '#0fa958' : NAVY }}>
+                    {order.cashCollected ? 'Complete cash order' : 'Confirm cash received & complete'}
                   </button>
                 </div>
               )}

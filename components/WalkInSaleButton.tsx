@@ -6,7 +6,7 @@ const NAVY = "#0B2545";
 const TEAL = "#0FA3A3";
 const TEAL_DARK = "#0B7E7E";
 
-type Props = { shopId: string };
+type Props = { shopId: string; onStockUpdated?: (kg: number) => void };
 
 type Payment = "cash" | "transfer";
 
@@ -17,7 +17,7 @@ function newClientSaleId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 }
 
-export default function WalkInSaleButton({ shopId }: Props) {
+export default function WalkInSaleButton({ shopId, onStockUpdated }: Props) {
   const [open, setOpen] = useState(false);
   const [kg, setKg] = useState<string>("");
   const [amount, setAmount] = useState<string>("");
@@ -60,6 +60,7 @@ export default function WalkInSaleButton({ shopId }: Props) {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || "Could not complete the sale.");
+      if (typeof data.kgInStock === 'number' && Number.isFinite(data.kgInStock)) onStockUpdated?.(data.kgInStock);
       setDone({ count: data.walkinsToday, amount: Number(data.amountReceived), payment: data.paymentType });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Did not complete. Try again.");
