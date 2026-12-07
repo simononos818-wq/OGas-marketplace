@@ -136,6 +136,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
   const [isOpen, setIsOpen] = useState(sellerData?.isActive !== false);
   const [price, setPrice] = useState<string>(String(sellerData?.pricePerKg || ''));
   const [stock, setStock] = useState<number>(sellerData?.kgInStock ?? 50);
+  const [stockBaseline, setStockBaseline] = useState<number>(sellerData?.kgInStock ?? 50);
   const [saving, setSaving] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
 
@@ -145,7 +146,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
       const d = snap.data();
       setIsOpen(d.isActive !== false);
       if (d.pricePerKg) setPrice(String(d.pricePerKg));
-      if (typeof d.kgInStock === 'number') setStock(d.kgInStock);
+      if (typeof d.kgInStock === 'number') { setStock(d.kgInStock); setStockBaseline(d.kgInStock); }
     }
   };
 
@@ -164,11 +165,22 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
     }
     setSaving(true);
     try {
-      await updateDoc(doc(db, 'sellers', userId), {
-        pricePerKg: p,
-        kgInStock: stock,
-        updatedAt: new Date().toISOString()
+      const headers = await authHeaders();
+      const res = await fetch('/api/inventory', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ pricePerKg: p, kgInStock: stock, expectedStock: stockBaseline }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!data.success) {
+        if (typeof data.kgInStock === 'number' && Number.isFinite(data.kgInStock)) {
+          setStock(data.kgInStock);
+          setStockBaseline(data.kgInStock);
+        }
+        throw new Error(data.message || 'Could not save inventory');
+      }
+      setStock(data.kgInStock);
+      setStockBaseline(data.kgInStock);
       setSavedFlash(true);
       setTimeout(() => setSavedFlash(false), 2000);
     } catch (err: any) {
@@ -204,7 +216,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
       const res = await fetch('/api/order-status', { method: 'POST', headers, body: JSON.stringify({ orderId, status: newStatus, kgDelivered }) });
       const data = await res.json();
       if (!data.success) throw new Error(data.message);
-      if (typeof data.kgInStock === 'number' && Number.isFinite(data.kgInStock)) setStock(data.kgInStock);
+      if (typeof data.kgInStock === 'number' && Number.isFinite(data.kgInStock)) { setStock(data.kgInStock); setStockBaseline(data.kgInStock); }
     } catch (err: any) { alert(err.message || 'Failed to update order. Try again.'); }
   };
 
@@ -593,7 +605,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
           </span>
           <span className="text-[18px]" style={{ color: '#c3cbd4' }}>›</span>
         </Link>
-        <WalkInSaleButton shopId={userId} onStockUpdated={(value) => setStock(value)} />
+        <WalkInSaleButton shopId={userId} onStockUpdated={(value) => { setStock(value); setStockBaseline(value); }} />
       </div>
 
       {/* ===== STATS ===== */}
