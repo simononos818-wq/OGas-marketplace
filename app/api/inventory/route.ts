@@ -3,6 +3,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from '../../../lib/firebase-admin';
 import { requireUser } from '../../../lib/require-user';
 import { sellerVerified } from '../../../lib/fields';
+import { isValidPricePerKg } from '../../../lib/pricing';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,7 +16,7 @@ export async function POST(req: NextRequest) {
     const pricePerKg = Number(body.pricePerKg);
     const expectedStock = Number(body.expectedStock);
     const requestedStock = Number(body.kgInStock);
-    if (!Number.isFinite(pricePerKg) || pricePerKg < 100 || pricePerKg > 100000) {
+    if (!isValidPricePerKg(pricePerKg)) {
       return NextResponse.json({ success: false, message: 'Enter a valid price per kg.' }, { status: 400 });
     }
     if (!Number.isFinite(expectedStock) || expectedStock < 0 ||
