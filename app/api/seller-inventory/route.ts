@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
       const seller = sellerSnap.data() || {};
       if (seller.isApproved === false || !sellerVerified(seller)) throw new Error('This store cannot update inventory yet');
 
-      const currentStock = Math.max(0, Number(seller.kgInStock) || 0);
+      const currentStock = Math.max(0, Number(seller.kgInStock ?? seller.stockKg ?? 0) || 0);
       const nextStock = currentStock + stockAdjustmentKg;
       if (nextStock < 0) throw new Error('Stock adjustment cannot reduce inventory below 0 kg');
       if (nextStock > 100000) throw new Error('Stock value is too high');
