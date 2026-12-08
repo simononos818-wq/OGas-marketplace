@@ -431,6 +431,61 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
         </button>
       </div>
 
+      <div className="px-4 pt-3">
+        <Link href="/seller/sales-book" className="flex items-center justify-between rounded-2xl bg-white p-4 shadow-sm border border-slate-100">
+          <span className="flex items-center gap-3">
+            <span className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: '#e7f7f7' }}><Banknote size={20} color={TEAL} /></span>
+            <span><span className="block text-[13px] font-extrabold" style={{ color: NAVY }}>SALES BOOK</span><span className="block text-[10px]" style={{ color: '#8a8f98' }}>Daily sales, kg sold and downloadable records</span></span>
+          </span>
+          <span className="text-sm font-black" style={{ color: TEAL }}>OPEN →</span>
+        </Link>
+      </div>
+
+      {/* ===== SELLER LEVEL ===== */}
+      <div className="px-4 pt-3">
+        <div className="bg-white rounded-2xl p-4 flex items-center gap-4" style={{ boxShadow: '0 2px 8px rgba(20,30,50,.06)' }}>
+          {/* progress ring */}
+          <div className="relative shrink-0" style={{ width: 64, height: 64 }}>
+            <svg width="64" height="64" viewBox="0 0 64 64">
+              <circle cx="32" cy="32" r="26" fill="none" stroke="#e6e9ee" strokeWidth="7" />
+              <circle
+                cx="32" cy="32" r="26" fill="none"
+                stroke={sellerLevel >= 4 ? '#0fa958' : TEAL}
+                strokeWidth="7" strokeLinecap="round"
+                strokeDasharray={`${(sellerLevel / 4) * 163.4} 163.4`}
+                transform="rotate(-90 32 32)"
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-[15px] font-black leading-none" style={{ color: NAVY }}>{sellerLevel}</span>
+              <span className="text-[7px] font-bold" style={{ color: '#8a8f98' }}>of 4</span>
+            </div>
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1.5">
+              <p className="text-[12px] font-extrabold" style={{ color: NAVY }}>
+                Level {sellerLevel} · {LEVEL_NAMES[sellerLevel]}
+              </p>
+              {approved && <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full" style={{ background: '#e7f9ee', color: '#0fa958' }}>🎖 APPROVED</span>}
+            </div>
+            <p className="text-[10px] mt-0.5" style={{ color: '#8a8f98' }}>
+              {sellerLevel >= 4
+                ? 'Top level — payouts active. Keep the orders flowing.'
+                : sellerLevel === 3
+                ? 'One step left — link your payout account to receive money.'
+                : 'Finish setup to start receiving orders.'}
+            </p>
+            {levelCta && (
+              <Link href={levelCta.href}
+                className="inline-block mt-2 text-[10.5px] font-extrabold px-3 py-1.5 rounded-lg text-white"
+                style={{ background: TEAL }}>
+                {levelCta.label}
+              </Link>
+            )}
+          </div>
+        </div>
+      </div>
+
       <div className="px-4 pt-3 space-y-3">
           <div className="rounded-2xl p-4 bg-white" style={{ boxShadow: '0 1px 3px rgba(20,30,50,.06)' }}>
             <div className="flex items-center gap-2 mb-1">
