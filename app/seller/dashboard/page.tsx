@@ -7,7 +7,6 @@ import { doc, getDoc, collection, query, where, orderBy, onSnapshot, updateDoc }
 import { useRouter } from 'next/navigation';
 import { Flame, Package, MapPin, CheckCircle, Truck, Star, LogOut, Banknote, KeyRound, MessageSquare, Power, Save, Minus, Plus, QrCode } from 'lucide-react';
 import ChatButton from '@/components/ChatButton';
-import WalkInSaleButton from '@/components/WalkInSaleButton';
 import { authHeaders } from '@/lib/client-auth';
 import Link from 'next/link';
 import SellerVerifiedCard from '@/components/SellerVerifiedCard';
@@ -96,6 +95,8 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
   const [walkinKg, setWalkinKg] = useState('');
   const [walkinTotal, setWalkinTotal] = useState('');
   const [walkinPhone, setWalkinPhone] = useState('');
+  const [walkinPaymentType, setWalkinPaymentType] = useState<'cash' | 'transfer'>('cash');
+  const [walkinTransferConfirmed, setWalkinTransferConfirmed] = useState(false);
   const [walkinClientSaleId, setWalkinClientSaleId] = useState(() => newWalkinSaleId());
   const [savingWalkin, setSavingWalkin] = useState(false);
   const [walkinReceiptUrl, setWalkinReceiptUrl] = useState('');
@@ -133,8 +134,8 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
   /* --- inventory state (editable) --- */
   const [isOpen, setIsOpen] = useState(sellerData?.isActive !== false);
   const [price, setPrice] = useState<string>(String(sellerData?.pricePerKg || ''));
-  const [stock, setStock] = useState<number>(sellerData?.kgInStock ?? 50);
-  const [stockBase, setStockBase] = useState<number>(sellerData?.kgInStock ?? 50);
+  const [stock, setStock] = useState<number>(Number(sellerData?.kgInStock ?? sellerData?.stockKg ?? 0));
+  const [stockBase, setStockBase] = useState<number>(Number(sellerData?.kgInStock ?? sellerData?.stockKg ?? 0));
   const [stockDirty, setStockDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
@@ -145,7 +146,9 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
       const d = snap.data();
       setIsOpen(d.isActive !== false);
       if (d.pricePerKg) setPrice(String(d.pricePerKg));
-      if (typeof d.kgInStock === 'number') setStock(d.kgInStock);
+      const latestStock = Number(d.kgInStock ?? d.stockKg ?? 0);
+      setStock(latestStock);
+      setStockBase(latestStock);
     }
   };
 
@@ -157,9 +160,10 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
       const data = snapshot.data();
       setIsOpen(data.isActive !== false);
       if (data.pricePerKg) setPrice(String(data.pricePerKg));
-      if (!stockDirty && typeof data.kgInStock === 'number') {
-        setStock(data.kgInStock);
-        setStockBase(data.kgInStock);
+      const latestStock = Number(data.kgInStock ?? data.stockKg ?? 0);
+      if (!stockDirty) {
+        setStock(latestStock);
+        setStockBase(latestStock);
       }
     });
     return () => unsubscribe();
@@ -303,29 +307,40 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
       alert('Enter kg weighed and total amount collected');
       return;
     }
+    if (walkinPaymentType === 'transfer' && !walkinTransferConfirmed) {
+      alert('Confirm that the bank transfer has entered your shop account before recording this sale.');
+      return;
+    }
     setSavingWalkin(true);
     try {
       const headers = await authHeaders();
       const res = await fetch('/api/walkin-sale', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ kg, totalAmount: total, buyerPhone: walkinPhone, paymentType: 'cash', clientSaleId: walkinClientSaleId }),
+        body: JSON.stringify({
+          kg,
+          totalAmount: total,
+          buyerPhone: walkinPhone,
+          paymentType: walkinPaymentType,
+          confirmPaymentReceived: walkinPaymentType === 'transfer' && walkinTransferConfirmed,
+          clientSaleId: walkinClientSaleId,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (data.success && data.receiptUrl) {
-        // The API returns the committed stock value from the same transaction as this sale.
-        // Update the screen immediately; do not wait for Firestore's realtime listener.
-        if (typeof data.kgInStock === 'number' && Number.isFinite(data.kgInStock)) {
-          setStock(data.kgInStock);
-          setStockBase(data.kgInStock);
-          setStockDirty(false);
-        }
         setWalkinReceiptUrl(data.receiptUrl);
         setReceiptCopyStatus('');
         alert('Walk-in sale recorded — receipt #' + data.shortId);
         setWalkinKg('');
         setWalkinTotal('');
         setWalkinPhone('');
+        setWalkinPaymentType('cash');
+        setWalkinTransferConfirmed(false);
+        if (typeof data.kgInStock === 'number') {
+          setStock(data.kgInStock);
+          setStockBase(data.kgInStock);
+          setStockDirty(false);
+        }
         setWalkinClientSaleId(newWalkinSaleId());
       } else {
         alert(data.message || 'Could not record sale');
@@ -414,6 +429,16 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
             <span className="absolute top-1 w-5 h-5 rounded-full bg-white transition-all" style={{ left: isOpen ? 26 : 4 }} />
           </span>
         </button>
+      </div>
+
+      <div className="px-4 pt-3">
+        <Link href="/seller/sales-book" className="flex items-center justify-between rounded-2xl bg-white p-4 shadow-sm border border-slate-100">
+          <span className="flex items-center gap-3">
+            <span className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: '#e7f7f7' }}><Banknote size={20} color={TEAL} /></span>
+            <span><span className="block text-[13px] font-extrabold" style={{ color: NAVY }}>SALES BOOK</span><span className="block text-[10px]" style={{ color: '#8a8f98' }}>Daily sales, kg sold and downloadable records</span></span>
+          </span>
+          <span className="text-sm font-black" style={{ color: TEAL }}>OPEN →</span>
+        </Link>
       </div>
 
       {/* ===== SELLER LEVEL ===== */}
@@ -505,6 +530,28 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
                 placeholder="Amount (₦)" aria-label="Amount collected in naira" className="min-w-0 w-full rounded-xl px-3 py-2.5 text-[12.5px] outline-none"
                 style={{ background: '#f4f6f8', border: '1.5px solid #e6e9ee', color: NAVY }} />
             </div>
+            <div className="grid grid-cols-2 gap-2 mb-2">
+              <select
+                value={walkinPaymentType}
+                onChange={(e) => {
+                  setWalkinPaymentType(e.target.value as 'cash' | 'transfer');
+                  setWalkinTransferConfirmed(false);
+                }}
+                aria-label="Walk-in payment method"
+                className="w-full rounded-xl px-3 py-2.5 text-[12.5px] outline-none"
+                style={{ background: '#f4f6f8', border: '1.5px solid #e6e9ee', color: NAVY }}
+              >
+                <option value="cash">Cash payment</option>
+                <option value="transfer">Bank transfer</option>
+              </select>
+            </div>
+            {walkinPaymentType === 'transfer' && (
+              <label className="flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-100 p-3 mb-2 text-[11px] font-semibold text-amber-900">
+                <input type="checkbox" checked={walkinTransferConfirmed}
+                  onChange={(e) => setWalkinTransferConfirmed(e.target.checked)} className="mt-0.5" />
+                I confirm the transfer has entered my shop's bank account.
+              </label>
+            )}
             <label className="block text-[10px] font-bold mb-1.5" style={{ color: '#5b616b' }}>BUYER PHONE <span className="font-normal normal-case">(optional)</span></label>
             <input type="tel" inputMode="tel" value={walkinPhone} onChange={(e) => setWalkinPhone(e.target.value)}
               placeholder="e.g. 08012345678"
@@ -619,7 +666,6 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
           </span>
           <span className="text-[18px]" style={{ color: '#c3cbd4' }}>›</span>
         </Link>
-        <WalkInSaleButton shopId={userId} />
       </div>
 
       {/* ===== STATS ===== */}
