@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
           && Number(existing.totalAmount) === totalAmount
           && (existing.paymentMethod === paymentType || existing.paymentMethod === (paymentType === 'cash' ? 'cash' : 'transfer'));
         if (!sameSale) throw new Error('This sale reference was already used for different sale details.');
-        return { duplicate: true, receiptToken: String(existing.publicReceiptToken || ''), shortId: orderRef.id.slice(-6).toUpperCase() };
+        return { duplicate: true, receiptToken: String(existing.publicReceiptToken || ''), shortId: orderRef.id.slice(-6).toUpperCase(), kgInStock: Math.max(0, Number(sellerSnap.data()?.kgInStock) || 0) };
       }
 
       const seller = sellerSnap.data() || {};
@@ -140,7 +140,7 @@ export async function POST(req: NextRequest) {
         updatedAt: now,
       });
       tx.create(walkinRef, common);
-      return { duplicate: false, receiptToken, shortId };
+      return { duplicate: false, receiptToken, shortId, kgInStock: nextStock };
     });
 
     let walkinsToday = 0;
@@ -190,6 +190,7 @@ export async function POST(req: NextRequest) {
       receiptUrl,
       walkinsToday,
       amountReceived: totalAmount,
+      kgInStock: result.kgInStock,
       paymentType,
       paymentStatus: 'paid_offline',
       settlementStatus: 'received_by_seller',

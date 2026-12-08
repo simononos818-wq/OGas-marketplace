@@ -313,6 +313,13 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
       });
       const data = await res.json().catch(() => ({}));
       if (data.success && data.receiptUrl) {
+        // The API returns the committed stock value from the same transaction as this sale.
+        // Update the screen immediately; do not wait for Firestore's realtime listener.
+        if (typeof data.kgInStock === 'number' && Number.isFinite(data.kgInStock)) {
+          setStock(data.kgInStock);
+          setStockBase(data.kgInStock);
+          setStockDirty(false);
+        }
         setWalkinReceiptUrl(data.receiptUrl);
         setReceiptCopyStatus('');
         alert('Walk-in sale recorded — receipt #' + data.shortId);
