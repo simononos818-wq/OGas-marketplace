@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from '../../../lib/firebase-admin';
 import { requireUser } from '../../../lib/require-user';
+import { sellerVerified } from '../../../lib/fields';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -30,6 +31,10 @@ export async function POST(req: NextRequest) {
     const totalAmount = Math.round(Number(body?.totalAmount ?? body?.amount));
     const buyerPhone = String(body?.buyerPhone ?? body?.customerPhone ?? '').trim().slice(0, 32);
     const paymentType: PaymentType = body?.paymentType === 'transfer' ? 'transfer' : 'cash';
+    const confirmPaymentReceived = body?.confirmPaymentReceived === true;
+    if (paymentType === 'transfer' && !confirmPaymentReceived) {
+      return NextResponse.json({ success: false, ok: false, message: 'Confirm the transfer has entered your shop account before recording the sale.' }, { status: 400 });
+    }
     const clientSaleId = String(body?.clientSaleId || randomBytes(16).toString('hex')).trim();
 
     if (body?.shopId && body.shopId !== user.uid) {
@@ -60,6 +65,7 @@ export async function POST(req: NextRequest) {
         tx.get(walkinRef),
       ]);
       if (!sellerSnap.exists) throw new Error('Seller profile not found');
+      const seller = sellerSnap.data() || {};
 
       if (orderSnap.exists || walkinSnap.exists) {
         if (!orderSnap.exists || !walkinSnap.exists) throw new Error('This sale is being reconciled. Please contact support before retrying.');
@@ -68,11 +74,18 @@ export async function POST(req: NextRequest) {
           && Number(existing.totalAmount) === totalAmount
           && (existing.paymentMethod === paymentType || existing.paymentMethod === (paymentType === 'cash' ? 'cash' : 'transfer'));
         if (!sameSale) throw new Error('This sale reference was already used for different sale details.');
-        return { duplicate: true, receiptToken: String(existing.publicReceiptToken || ''), shortId: orderRef.id.slice(-6).toUpperCase() };
+        return {
+          duplicate: true,
+          receiptToken: String(existing.publicReceiptToken || ''),
+          shortId: orderRef.id.slice(-6).toUpperCase(),
+          kgInStock: Math.max(0, Number(seller.kgInStock ?? seller.stockKg ?? 0) || 0),
+        };
       }
 
-      const seller = sellerSnap.data() || {};
-      const currentStock = Math.max(0, Number(seller.kgInStock) || 0);
+      if (seller.isApproved === false || !sellerVerified(seller)) {
+        throw new Error('Seller account is not approved or verified for walk-in sales.');
+      }
+      const currentStock = Math.max(0, Number(seller.kgInStock ?? seller.stockKg ?? 0) || 0);
       if (currentStock + 0.000001 < kg) {
         throw new Error(`Insufficient stock: only ${currentStock.toFixed(2)} kg available`);
       }
@@ -101,7 +114,7 @@ export async function POST(req: NextRequest) {
         completedAt: FieldValue.serverTimestamp(),
       };
 
-      tx.update(sellerRef, { kgInStock: nextStock, updatedAt: now });
+      tx.update(sellerRef, { kgInStock: nextStock, inventoryUpdatedAt: now, updatedAt: now });
       tx.create(orderRef, {
         sellerId: user.uid,
         sellerName: seller.businessName || 'OGas Seller',
@@ -127,7 +140,7 @@ export async function POST(req: NextRequest) {
         kgDelivered: kg,
         cashCollected: paymentType === 'cash',
         cashCollectedAt: paymentType === 'cash' ? now : null,
-        transferConfirmed: paymentType === 'transfer',
+        transferConfirmed: paymentType === 'transfer' && confirmPaymentReceived,
         platformFee: 0,
         ogasCommission: 0,
         ogasCommissionPercent: 0,
@@ -140,7 +153,7 @@ export async function POST(req: NextRequest) {
         updatedAt: now,
       });
       tx.create(walkinRef, common);
-      return { duplicate: false, receiptToken, shortId };
+      return { duplicate: false, receiptToken, shortId, kgInStock: nextStock };
     });
 
     let walkinsToday = 0;
@@ -194,10 +207,12 @@ export async function POST(req: NextRequest) {
       paymentStatus: 'paid_offline',
       settlementStatus: 'received_by_seller',
       duplicate: result.duplicate,
+      kgInStock: result.kgInStock,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Could not record walk-in sale';
     const status = /insufficient stock/i.test(message) ? 409
+      : /not approved or verified/i.test(message) ? 403
       : /seller profile not found/i.test(message) ? 404
       : /different sale details|being reconciled/i.test(message) ? 409
       : 500;

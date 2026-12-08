@@ -141,7 +141,7 @@ test('seller inventory adjustments are authenticated and transactionally applied
 
 test('Seller Studio listens to live seller inventory and preserves unsaved stock adjustments', () => {
   assert.match(sellerDashboard, /onSnapshot\(doc\(db, 'sellers', userId\)/);
-  assert.match(sellerDashboard, /if \(!stockDirty && typeof data\.kgInStock === 'number'\)/);
+  assert.match(sellerDashboard, /if \(!stockDirty\)/);
   assert.match(sellerDashboard, /stockAdjustmentKg: stock - stockBase/);
 });
 
@@ -153,7 +153,7 @@ test('all seller walk-in entry points use the same stock-safe order and receipt 
   assert.ok(walkinButton.includes('fetch("/api/walkin-sale"'));
   assert.ok(walkinButton.includes('fetch("/api/walkin-sale"'));
   assert.match(sellerDashboard, /fetch\('\/api\/walkin-sale'/);
-  assert.match(sellerDashboard, /paymentType: 'cash'/);
+  assert.match(sellerDashboard, /paymentType: walkinPaymentType/);
   assert.match(sellerDashboard, /clientSaleId: walkinClientSaleId/);
   assert.match(legacyWalkinApi, /recordWalkinSale\(forwarded\)/);
 });
@@ -173,4 +173,21 @@ test('walk-in sale is idempotent and writes inventory, order, receipt and report
 test('walk-in public receipt supports both cash and confirmed bank transfer', () => {
   assert.match(publicReceipt, /Bank transfer/);
   assert.match(publicReceipt, /transferConfirmed === true/);
+});
+
+test('Seller Studio has one walk-in form with confirmed bank-transfer recording', () => {
+  assert.doesNotMatch(sellerDashboard, /WalkInSaleButton/);
+  assert.match(sellerDashboard, /confirmPaymentReceived: walkinPaymentType === 'transfer' && walkinTransferConfirmed/);
+  assert.match(sellerDashboard, /setStock\(data\.kgInStock\)/);
+});
+
+test('walk-in API requires an approved verified seller and explicit transfer confirmation', () => {
+  assert.match(walkinSale, /sellerVerified\(seller\)/);
+  assert.match(walkinSale, /paymentType === 'transfer' && !confirmPaymentReceived/);
+  assert.match(walkinSale, /kgInStock: result\.kgInStock/);
+});
+
+test('seller stock uses declared registration stock instead of a fabricated default', () => {
+  assert.match(sellerDashboard, /sellerData\?\.kgInStock \?\? sellerData\?\.stockKg \?\? 0/);
+  assert.match(inventoryRoute, /seller\.kgInStock \?\? seller\.stockKg \?\? 0/);
 });
