@@ -11,10 +11,13 @@ export function orderBuyerId(data: Record<string, any> | null | undefined): stri
   return String(data.buyerId || data.userId || '');
 }
 
+/**
+ * Approval is an explicit, administrator-controlled state.
+ * Legacy verified flags alone must never grant marketplace access.
+ */
 export function sellerVerified(data: Record<string, any> | null | undefined): boolean {
-  if (!data) return false;
-  if (data.status === 'pending' && data.isApproved !== true) return false;
-  return Boolean(data.verified ?? data.isVerified ?? data.isApproved);
+  if (!data || data.isApproved !== true) return false;
+  return data.sellerStatus === 'approved' || data.status === 'approved';
 }
 
 export function formatNaira(n: number): string {

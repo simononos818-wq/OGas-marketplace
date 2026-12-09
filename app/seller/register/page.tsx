@@ -586,7 +586,7 @@ export default function SellerRegisterPage() {
 
       await setDoc(
         doc(db, 'users', uid),
-        { role: 'seller', sellerStatus: 'pending' },
+        { sellerStatus: 'pending', updatedAt: serverTimestamp() },
         { merge: true }
       );
 

@@ -6,7 +6,7 @@ import { sendSms } from '@/lib/sms';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const ADMIN_EMAILS = ['simononos818@gmail.com'];
+const ADMIN_EMAIL = 'simononos818@gmail.com';
 
 const DEFAULT_MESSAGE =
   'OGas: Good news! Your store registration is almost done. Open the OGas app, complete your setup and start receiving gas orders today. Need help? Call/WhatsApp 0915 909 0953.';
@@ -18,12 +18,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, message: 'Sign in required' }, { status: 401 });
     }
 
-    // Admin check: email allowlist or users/{uid}.role == 'admin'
-    let isAdmin = ADMIN_EMAILS.includes(user.email || '');
-    if (!isAdmin) {
-      const uSnap = await adminDb.collection('users').doc(user.uid).get();
-      isAdmin = uSnap.data()?.role === 'admin';
-    }
+    // Match the trusted admin policy used by Firestore rules and seller actions.
+    const isAdmin =
+      user.admin === true ||
+      (user.emailVerified === true && user.email?.toLowerCase() === ADMIN_EMAIL);
     if (!isAdmin) {
       return NextResponse.json({ success: false, message: 'Admins only' }, { status: 403 });
     }
@@ -40,7 +38,7 @@ export async function POST(req: NextRequest) {
     const recipients: { id: string; phone: string; name: string }[] = [];
     for (const d of sellersSnap.docs) {
       const s = d.data();
-      const approved = s.isApproved === true || s.sellerStatus === 'approved';
+      const approved = s.isApproved === true && (s.sellerStatus === 'approved' || s.status === 'approved');
       const rejected = s.sellerStatus === 'rejected';
       const hasBank = Boolean(s.bankDetails?.accountNumber || s.bankDetails?.recipientCode);
 
