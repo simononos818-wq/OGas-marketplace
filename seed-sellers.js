@@ -1,33 +1,14 @@
-const { initializeApp, cert } = require('firebase-admin/app');
-const { getFirestore } = require('firebase-admin/firestore');
-const serviceAccount = require('./serviceAccountKey.json');
-
-initializeApp({ credential: cert(serviceAccount) });
-const db = getFirestore();
-
-const sellers = [
-  {
-    uid: 'seller_simon_001',
-    businessName: 'Simon Gas Oteri',
-    ownerName: 'Simon Onos',
-    phone: '08031234567',
-    location: { state: 'Delta', lga: 'Ughelli North', address: 'Oteri Ughelli' },
-    gasSizes: ['3kg', '6kg', '12.5kg'],
-    prices: { '3kg': 8500, '6kg': 16500, '12.5kg': 32000 },
-    deliveryFee: 500,
-    isAvailable: true,
-    isVerified: true,
-    rating: 5.0,
-    totalOrders: 0,
-    createdAt: new Date(),
-    updatedAt: new Date()
-  }
-];
-
-async function seed() {
-  for (const s of sellers) {
-    await db.collection('sellers').doc(s.uid).set(s);
-  }
-  console.log('✅ Seeded Simon as seller');
-}
-seed();
+/**
+ * DISABLED: legacy demo seeder contains fabricated business identities,
+ * phone numbers, prices, stock, ratings and/or coordinates.
+ *
+ * Do not seed invented businesses into the live OGas marketplace or mark
+ * unverified facilities as active/verified. Use reviewed public directory
+ * leads as unclaimed profiles, then require an owner claim and manual
+ * verification before seller activation.
+ *
+ * This file is retained as a guard so old deployment notes or commands
+ * fail safely instead of writing synthetic records to Firestore.
+ */
+console.error('This legacy seed script is disabled. It contains synthetic seller data and must not be run.');
+process.exit(1);
