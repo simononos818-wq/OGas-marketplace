@@ -14,11 +14,12 @@ const NAVY = '#16305e';
 const TEAL = '#12a5b0';
 
 type SortMode = 'nearest' | 'cheapest' | 'fastest';
-type LocState = 'idle' | 'loading' | 'granted' | 'denied';
+type LocState = 'idle' | 'loading' | 'granted' | 'denied' | 'inaccurate';
 
 export default function HomePage() {
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [locState, setLocState] = useState<LocState>('idle');
+  const [locationAccuracy, setLocationAccuracy] = useState<number | null>(null);
   const [browseAll, setBrowseAll] = useState(false);
   const [sort, setSort] = useState<SortMode>('nearest');
   const [uid, setUid] = useState<string | null>(null);
@@ -28,14 +29,28 @@ export default function HomePage() {
   const requestLocation = () => {
     if (!navigator.geolocation) { setLocState('denied'); return; }
     setLocState('loading');
+    setCoords(null);
+    setLocationAccuracy(null);
     navigator.geolocation.getCurrentPosition(
-      (pos) => { setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude }); setLocState('granted'); },
+      (pos) => {
+        const { latitude, longitude, accuracy } = pos.coords;
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !Number.isFinite(accuracy)) {
+          setLocState('denied');
+          return;
+        }
+        setLocationAccuracy(accuracy);
+        // Do not call a broad network estimate "nearby". Ask for a better fix.
+        if (accuracy > 250) {
+          setLocState('inaccurate');
+          return;
+        }
+        setCoords({ lat: latitude, lng: longitude });
+        setLocState('granted');
+      },
       () => setLocState('denied'),
-      { timeout: 10000, maximumAge: 300000 }
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
     );
   };
-
-  useEffect(() => { requestLocation(); }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -91,14 +106,14 @@ export default function HomePage() {
             <div className="text-white font-extrabold text-[15px] leading-none">OGas</div>
             <div className="text-[8px] font-semibold tracking-[1.2px] mt-0.5" style={{ color: '#8fa6c9' }}>ONLINE GAS REFILL</div>
           </div>
-          <button className="ml-auto flex items-center gap-1.5 rounded-xl px-3 py-1.5" style={{ background: 'rgba(255,255,255,.12)' }}>
+          <button onClick={requestLocation} className="ml-auto flex items-center gap-1.5 rounded-xl px-3 py-1.5" style={{ background: 'rgba(255,255,255,.12)' }}>
             <MapPin size={12} color="#fff" />
             <span className="text-left">
               <span className="block text-[10.5px] font-bold text-white leading-none">
-                {coords ? 'Near you' : 'Set location'}
+                {coords ? 'GPS location set' : 'Set location'}
               </span>
               <span className="block text-[8px] mt-0.5" style={{ color: '#8fa6c9' }}>
-                {coords ? 'Ughelli, Delta ▾' : 'Tap to choose ▾'}
+                {coords && locationAccuracy !== null ? `GPS ±${Math.round(locationAccuracy)}m · refresh` : 'Tap to locate nearby sellers'}
               </span>
             </span>
           </button>
@@ -121,20 +136,25 @@ export default function HomePage() {
               </div>
               <h1 className="text-white font-black text-[18px] tracking-wide">Cooking gas refill near you</h1>
               <p className="text-[11px] mt-1 mb-4" style={{ color: '#9fb4d8' }}>
-                See verified gas sellers around you with live per-kg prices
+                Allow precise location so OGas can calculate distance to mapped, verified sellers.
               </p>
               <button onClick={requestLocation}
                 className="w-full text-white font-extrabold text-[14px] py-3 rounded-xl flex items-center justify-center gap-2"
                 style={{ background: TEAL, boxShadow: '0 4px 12px rgba(18,165,176,.4)' }}>
                 <Navigation size={15} />
-                {locState === 'loading' ? 'Finding your area…' : locState === 'denied' ? 'Try location again' : 'Use my location'}
+                {locState === 'loading' ? 'Getting precise GPS…' : locState === 'inaccurate' ? 'Improve GPS accuracy' : locState === 'denied' ? 'Try location again' : 'Find sellers near me'}
               </button>
               <p className="text-[9px] mt-2.5" style={{ color: '#7e96b8' }}>
-                We only use your location to find the closest LPG. Nothing else.
+                OGas needs a GPS reading accurate to within 250 metres. Your location is used only for nearby sorting and is not saved to your seller profile.
               </p>
               <Link href="/assistant" className="mt-3 flex min-h-[44px] items-center justify-center gap-1.5 text-[11px] font-bold" style={{ color: '#2dd4c2' }}>
                 <Sparkles size={14} /> Not sure how much to buy? Ask OGas AI →
               </Link>
+              {locState === 'inaccurate' && (
+                <p className="mt-3 text-[10px] leading-relaxed" style={{ color: '#ffd88a' }}>
+                  Your device reported ±{locationAccuracy ? Math.round(locationAccuracy) : 'unknown'}m accuracy. Move outdoors or enable precise location, then try again.
+                </p>
+              )}
               {locState === 'denied' && (
                 <button onClick={() => setBrowseAll(true)}
                   className="mt-3 text-[11px] font-bold underline" style={{ color: '#2dd4c2' }}>
@@ -222,9 +242,9 @@ export default function HomePage() {
                   style={{ background: '#e6f7f8' }}>
                   <Store size={26} color={TEAL} />
                 </div>
-                <h3 className="font-black text-[15px] mb-1" style={{ color: NAVY }}>No verified LPG seller near you yet</h3>
+                <h3 className="font-black text-[15px] mb-1" style={{ color: NAVY }}>No mapped verified LPG seller found nearby</h3>
                 <p className="text-[11px] mb-4" style={{ color: '#8a8f98' }}>
-                  We are expanding fast across Nigeria. Help us bring gas closer to your street:
+                  OGas only shows a distance when both your GPS location and the seller's shop coordinates are available. Sellers without usable map coordinates are not presented as nearby.
                 </p>
                 <Link href="/seller/register"
                   className="w-full flex items-center justify-center gap-2 text-white font-extrabold text-[13px] py-3 rounded-xl mb-2"
@@ -317,7 +337,9 @@ export default function HomePage() {
                               <Star size={9} fill="#f5a623" color="#f5a623" /> New ·
                               {km && <><MapPin size={9} /> {km} ·</>}
                               {eta(s.distanceKm) && <><Clock size={9} /> {eta(s.distanceKm)} ·</>}
-                              <span style={{ color: '#0fa958', fontWeight: 700 }}>OPEN</span>
+                              <span style={{ color: s.isOnline === true ? '#0fa958' : '#8a8f98', fontWeight: 700 }}>
+                                {s.isOnline === true ? 'OPEN' : s.isOnline === false ? 'CLOSED' : 'CHECK AVAILABILITY'}
+                              </span>
                             </div>
                           </div>
                           <div className="text-right shrink-0">

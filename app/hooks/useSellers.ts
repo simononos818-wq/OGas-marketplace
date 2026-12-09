@@ -49,20 +49,22 @@ export function getDistance(
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+function validCoords(lat: unknown, lng: unknown): { lat: number; lng: number } | null {
+  if (lat === null || lat === undefined || lat === '' || lng === null || lng === undefined || lng === '') return null;
+  const latitude = Number(lat);
+  const longitude = Number(lng);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null;
+  return { lat: latitude, lng: longitude };
+}
+
 export function extractCoords(seller: any): { lat: number; lng: number } | null {
-  if (seller.location?.lat && seller.location?.lng) {
-    return { lat: seller.location.lat, lng: seller.location.lng };
-  }
-  if (seller.location?.latitude && seller.location?.longitude) {
-    return { lat: seller.location.latitude, lng: seller.location.longitude };
-  }
-  if (seller.geolocation?.latitude && seller.geolocation?.longitude) {
-    return { lat: seller.geolocation.latitude, lng: seller.geolocation.longitude };
-  }
-  if (seller.latitude && seller.longitude) {
-    return { lat: seller.latitude, lng: seller.longitude };
-  }
-  return null;
+  return (
+    validCoords(seller.location?.lat, seller.location?.lng) ||
+    validCoords(seller.location?.latitude, seller.location?.longitude) ||
+    validCoords(seller.geolocation?.latitude, seller.geolocation?.longitude) ||
+    validCoords(seller.latitude, seller.longitude)
+  );
 }
 
 function derivePricePerKg(s: Seller): number {
@@ -95,18 +97,19 @@ export function useSellers(userLat?: number | null, userLng?: number | null) {
           return { ...raw, pricePerKg: derivePricePerKg(raw) };
         });
 
-        data = data.filter((s) => s.isActive !== false && (sellerVerified(s) || s.isApproved === true));
+        // An approved query is not enough if a document explicitly says it is not verified.
+        data = data.filter((s) => s.isActive !== false && sellerVerified(s));
 
         if (userLat != null && userLng != null) {
+          // A seller without valid shop coordinates cannot be ranked as "nearby".
+          // Keep it out of this GPS-scoped result instead of assigning a fake distance.
           data = data
-            .map((s) => {
+            .flatMap((s) => {
               const coords = extractCoords(s);
-              const distanceKm = coords
-                ? getDistance(userLat, userLng, coords.lat, coords.lng)
-                : 99999;
-              return { ...s, distanceKm };
+              if (!coords) return [];
+              return [{ ...s, distanceKm: getDistance(userLat, userLng, coords.lat, coords.lng) }];
             })
-            .sort((a, b) => (a.distanceKm ?? 99999) - (b.distanceKm ?? 99999));
+            .sort((a, b) => (a.distanceKm ?? Number.POSITIVE_INFINITY) - (b.distanceKm ?? Number.POSITIVE_INFINITY));
         }
 
         setSellers(data);
