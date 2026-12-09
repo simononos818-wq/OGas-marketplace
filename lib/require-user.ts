@@ -1,7 +1,13 @@
 import { NextRequest } from 'next/server';
 import { adminAuth } from './firebase-admin';
 
-type AuthedUser = { uid: string; email?: string; phone?: string };
+type AuthedUser = {
+  uid: string;
+  email?: string;
+  emailVerified?: boolean;
+  admin?: boolean;
+  phone?: string;
+};
 
 export async function requireUser(req: NextRequest): Promise<AuthedUser | null> {
   const header = req.headers.get('authorization') || '';
@@ -13,6 +19,8 @@ export async function requireUser(req: NextRequest): Promise<AuthedUser | null> 
     return {
       uid: decoded.uid,
       email: decoded.email || undefined,
+      emailVerified: decoded.email_verified === true,
+      admin: decoded.admin === true,
       phone: decoded.phone_number || undefined,
     };
   } catch {
@@ -31,10 +39,16 @@ export async function requireUser(req: NextRequest): Promise<AuthedUser | null> 
         body: JSON.stringify({ idToken: token }),
       },
     );
+    if (!res.ok) return null;
     const data = await res.json();
     const u = data?.users?.[0];
     if (!u?.localId) return null;
-    return { uid: u.localId, email: u.email || undefined, phone: u.phoneNumber || undefined };
+    return {
+      uid: u.localId,
+      email: u.email || undefined,
+      emailVerified: u.emailVerified === true,
+      phone: u.phoneNumber || undefined,
+    };
   } catch {
     return null;
   }
