@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase-admin";
 import { requireUser } from "@/lib/require-user";
+import { sellerVerified } from "@/lib/fields";
 
 type PaymentType = "cash" | "transfer";
 
@@ -96,7 +97,11 @@ export async function POST(req: NextRequest) {
     if (!shopSnap.exists) {
       return NextResponse.json({ ok: false, error: "Seller profile not found." }, { status: 404 });
     }
-    const sellerName = shopSnap.data()?.businessName;
+    const sellerData = shopSnap.data() || {};
+    if (!sellerVerified(sellerData)) {
+      return NextResponse.json({ ok: false, error: "Seller approval is required before recording sales." }, { status: 403 });
+    }
+    const sellerName = sellerData.businessName;
     const shopName = typeof sellerName === "string" && sellerName.trim() ? sellerName.trim() : "your gas seller";
     const day = dayString(new Date());
     const walkinRef = adminDb.collection("walkins").doc(`${shopId}_${clientSaleId}`);
