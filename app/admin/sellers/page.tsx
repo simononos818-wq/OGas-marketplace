@@ -25,6 +25,7 @@ interface SellerDoc {
   location?: { lat: number; lng: number };
   isApproved?: boolean;
   sellerStatus?: string;
+  status?: string;
   statusBadge?: string;
   verified?: boolean;
   isActive?: boolean;
@@ -49,6 +50,16 @@ interface UserDoc {
 
 const ADMIN_EMAILS = ['simononos818@gmail.com'];
 const ADMIN_UIDS: string[] = [];
+
+function isApprovedSeller(seller: SellerDoc): boolean {
+  return seller.isApproved === true &&
+    (seller.sellerStatus === 'approved' || seller.status === 'approved');
+}
+
+function getSellerStatus(seller: SellerDoc): 'pending' | 'approved' | 'rejected' {
+  if (seller.sellerStatus === 'rejected' || seller.status === 'rejected') return 'rejected';
+  return isApprovedSeller(seller) ? 'approved' : 'pending';
+}
 
 export default function AdminSellersPage() {
   const router = useRouter();
@@ -83,17 +94,9 @@ export default function AdminSellersPage() {
       const sellerList: SellerDoc[] = [];
       snap.forEach((d) => sellerList.push({ id: d.id, ...d.data() } as SellerDoc));
 
-      // Sort: pending first, then approved, then rejected
-      sellerList.sort((a, b) => {
-        const statusOrder = { pending: 0, approved: 1, rejected: 2, unknown: 3 };
-        const getStatus = (s: SellerDoc) => {
-          if (s.sellerStatus === 'pending' || s.isApproved === false) return 'pending';
-          if (s.sellerStatus === 'rejected') return 'rejected';
-          if (s.sellerStatus === 'approved' || s.isApproved === true) return 'approved';
-          return 'unknown';
-        };
-        return statusOrder[getStatus(a)] - statusOrder[getStatus(b)];
-      });
+      // Pending first, then approved, then rejected; stale booleans do not grant approval.
+      const statusOrder = { pending: 0, approved: 1, rejected: 2 };
+      sellerList.sort((a, b) => statusOrder[getSellerStatus(a)] - statusOrder[getSellerStatus(b)]);
 
       setSellers(sellerList);
 
@@ -175,7 +178,7 @@ export default function AdminSellersPage() {
   };
 
   const filtered = sellers.filter((s) => {
-    const status = s.sellerStatus || (s.isApproved ? 'approved' : 'pending');
+    const status = getSellerStatus(s);
     if (filter !== 'all' && status !== filter) return false;
     const q = search.toLowerCase();
     return (
@@ -187,9 +190,9 @@ export default function AdminSellersPage() {
     );
   });
 
-  const pendingCount = sellers.filter((s) => !s.isApproved && s.sellerStatus !== 'rejected').length;
-  const approvedCount = sellers.filter((s) => s.isApproved || s.sellerStatus === 'approved').length;
-  const rejectedCount = sellers.filter((s) => s.sellerStatus === 'rejected').length;
+  const pendingCount = sellers.filter((s) => getSellerStatus(s) === 'pending').length;
+  const approvedCount = sellers.filter((s) => getSellerStatus(s) === 'approved').length;
+  const rejectedCount = sellers.filter((s) => getSellerStatus(s) === 'rejected').length;
 
   if (authLoading) {
     return (
@@ -297,9 +300,10 @@ export default function AdminSellersPage() {
           <div className="space-y-4">
             {filtered.map((seller) => {
               const userDoc = users[seller.id];
-              const isPending = !seller.isApproved && seller.sellerStatus !== 'rejected';
-              const isRejected = seller.sellerStatus === 'rejected';
-              const isApproved = seller.isApproved || seller.sellerStatus === 'approved';
+              const sellerStatus = getSellerStatus(seller);
+              const isPending = sellerStatus === 'pending';
+              const isRejected = sellerStatus === 'rejected';
+              const isApproved = sellerStatus === 'approved';
 
               return (
                 <div
