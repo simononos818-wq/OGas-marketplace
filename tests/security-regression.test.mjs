@@ -101,3 +101,47 @@ test('customer receipt page loads only through the public receipt API', () => {
   assert.match(receiptPage, /cache: 'no-store'/);
   assert.doesNotMatch(receiptPage, /from ['"]firebase\/firestore['"]/);
 });
+
+
+const sellerApproval = readFileSync(new URL('../lib/fields.ts', import.meta.url), 'utf8');
+const sellerBadges = readFileSync(new URL('../lib/seller-badges.ts', import.meta.url), 'utf8');
+const requireUser = readFileSync(new URL('../lib/require-user.ts', import.meta.url), 'utf8');
+const adminSellerRoute = readFileSync(new URL('../app/api/admin/sellers/route.ts', import.meta.url), 'utf8');
+const adminSellerPage = readFileSync(new URL('../app/admin/sellers/page.tsx', import.meta.url), 'utf8');
+const createOrder = readFileSync(new URL('../app/api/create-order/route.ts', import.meta.url), 'utf8');
+const sellerSettings = readFileSync(new URL('../app/api/seller-settings/route.ts', import.meta.url), 'utf8');
+const legacyWalkin = readFileSync(new URL('../app/api/walkin/route.ts', import.meta.url), 'utf8');
+const authContext = readFileSync(new URL('../app/context/AuthContext.tsx', import.meta.url), 'utf8');
+const phoneAuth = readFileSync(new URL('../components/PhoneAuthForm.tsx', import.meta.url), 'utf8');
+
+test('seller approval requires explicit approval and approved status', () => {
+  assert.match(sellerApproval, /data\.isApproved === true/);
+  assert.match(sellerApproval, /data\.sellerStatus === 'approved' \|\| data\.status === 'approved'/);
+  assert.match(sellerBadges, /return sellerVerified\(data\)/);
+});
+
+test('admin seller actions require verified token identity and commit seller/user state atomically', () => {
+  assert.match(requireUser, /emailVerified: decoded\.email_verified === true/);
+  assert.match(requireUser, /admin: decoded\.admin === true/);
+  assert.match(adminSellerRoute, /actor\.admin === true/);
+  assert.match(adminSellerRoute, /actor\.emailVerified === true/);
+  assert.match(adminSellerRoute, /adminDb\.runTransaction/);
+  assert.doesNotMatch(adminSellerRoute, /users.*role === 'admin'/);
+});
+
+test('admin seller UI cannot directly write approval fields', () => {
+  assert.match(adminSellerPage, /fetch\('\/api\/admin\/sellers'/);
+  assert.doesNotMatch(adminSellerPage, /updateDoc/);
+});
+
+test('order and seller actions reject sellers without canonical approval', () => {
+  assert.match(createOrder, /!sellerVerified\(seller\)/);
+  assert.match(sellerSettings, /!sellerVerified\(snap\.data\(\)\)/);
+  assert.match(legacyWalkin, /!sellerVerified\(sellerData\)/);
+});
+
+test('phone authentication and seller registration do not assign roles from the browser', () => {
+  assert.doesNotMatch(authContext, /\n\s*role,\n/);
+  assert.doesNotMatch(phoneAuth, /\n\s*role,\n/);
+  assert.doesNotMatch(phoneAuth, /const role =/);
+});
