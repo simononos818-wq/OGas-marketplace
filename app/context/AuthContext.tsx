@@ -113,19 +113,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const cred = await confirmationRef.current.confirm(code.trim());
     const u = cred.user;
     const existing = await getDoc(doc(db, 'users', u.uid));
-    const prevRole = existing.data()?.role;
-    const role =
-      prevRole === 'admin'
-        ? 'admin'
-        : prevRole === 'seller' || extra?.asSeller
-          ? 'seller'
-          : prevRole || 'buyer';
     await setDoc(
       doc(db, 'users', u.uid),
       {
         phone: phoneRef.current || u.phoneNumber || '',
         name: extra?.name || existing.data()?.name || u.displayName || '',
-        role,
         updatedAt: serverTimestamp(),
         ...(existing.exists() ? {} : { createdAt: serverTimestamp() }),
         ...(existing.exists() ? {} : { referredBy: localStorage.getItem('ogas_ref') || null }),
@@ -133,7 +125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       { merge: true },
     );
     const snap = await getDoc(doc(db, 'users', u.uid));
-    setUserData(snap.exists() ? snap.data() : { role, phone: u.phoneNumber });
+    setUserData(snap.exists() ? snap.data() : { phone: u.phoneNumber });
     setUser(u);
     confirmationRef.current = null;
     return u;
