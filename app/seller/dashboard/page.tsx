@@ -12,7 +12,7 @@ import { authHeaders } from '@/lib/client-auth';
 import Link from 'next/link';
 import SellerVerifiedCard from '@/components/SellerVerifiedCard';
 import ProveYourShopCard from '@/components/seller/ProveYourShopCard';
-import { getSellerBadge } from '@/lib/seller-badges';
+import { getSellerBadge, sellerIsApproved } from '@/lib/seller-badges';
 import { MIN_PRICE_PER_KG, MAX_PRICE_PER_KG } from '@/lib/pricing';
 
 const NAVY = '#16305e', TEAL = '#12a5b0';
@@ -73,6 +73,33 @@ export default function SellerDashboardPage() {
           <p className="text-lg font-extrabold mb-1" style={{ color: NAVY }}>No store on this number</p>
           <p className="text-sm mb-4" style={{ color: '#8a8f98' }}>Register your gas shop to start selling.</p>
           <a href="/seller/register" className="inline-block text-white font-bold px-8 py-3 rounded-xl" style={{ background: TEAL }}>Register store</a>
+        </div>
+      </div>
+    );
+  }
+
+  if (!sellerIsApproved(sellerData)) {
+    const rejected = sellerData?.sellerStatus === 'rejected' || sellerData?.status === 'rejected';
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6" style={{ background: '#f4f6f8' }}>
+        <div className="w-full max-w-md rounded-2xl bg-white p-8 text-center shadow-sm">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full"
+            style={{ background: rejected ? '#fdeceb' : '#fff5df', color: rejected ? '#c0392b' : '#a66a00' }}>
+            <Store size={26} />
+          </div>
+          <h1 className="text-xl font-extrabold" style={{ color: NAVY }}>
+            {rejected ? 'Application not approved' : 'Your application is under review'}
+          </h1>
+          <p className="mt-3 text-sm leading-6" style={{ color: '#687386' }}>
+            {rejected
+              ? (sellerData?.rejectionReason || 'Your seller application was not approved. Contact OGas support for clarification.')
+              : 'Your shop profile has been received. You can access Seller Studio once OGas completes verification.'}
+          </p>
+          <a href="mailto:support@ogaslpgmarketplace.com"
+            className="mt-6 inline-block rounded-xl px-6 py-3 text-sm font-bold text-white"
+            style={{ background: TEAL }}>
+            Contact OGas Support
+          </a>
         </div>
       </div>
     );
@@ -321,7 +348,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
   const hasLocation = !!(sellerData?.location?.lat ?? sellerData?.lat);
   const hasPhotos = !!(sellerData?.photos?.front || sellerData?.shopPhotoUrl);
   const hasBank = !!(sellerData?.gates?.bankLinked || sellerData?.bankLocked || sellerData?.bankCode);
-  const approved = !!(sellerData?.isApproved || sellerData?.verified || sellerData?.isVerified || sellerData?.status === 'approved');
+  const approved = sellerIsApproved(sellerData);
   const badge = getSellerBadge(sellerData, stats.delivered);
   const sellerLevel = hasBank ? 4 : hasPhotos ? 3 : hasLocation ? 2 : hasProfile ? 1 : 0;
   const LEVEL_NAMES = ['STARTER', 'PROFILED', 'LOCATED', 'VERIFIED', 'PAYOUT-READY'];
