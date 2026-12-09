@@ -95,17 +95,14 @@ export default function PhoneAuthForm({
         const cred = await signInWithCustomToken(auth, data.token);
         uid = cred.user.uid;
 
-        // Ensure the user profile exists (name, role, referral credit)
+        // Ensure the user profile exists (name and referral credit)
         const uref = doc(db, 'users', uid);
         const existing = await getDoc(uref);
-        const prevRole = existing.data()?.role;
-        const role = prevRole === 'admin' ? 'admin' : prevRole === 'seller' || asSeller ? 'seller' : prevRole || 'buyer';
         await setDoc(
           uref,
           {
             phone: normalizeNgPhone(phone),
             name: name || existing.data()?.name || '',
-            role,
             updatedAt: serverTimestamp(),
             ...(existing.exists() ? {} : { createdAt: serverTimestamp() }),
             ...(existing.exists() ? {} : { referredBy: localStorage.getItem('ogas_ref') || null }),
