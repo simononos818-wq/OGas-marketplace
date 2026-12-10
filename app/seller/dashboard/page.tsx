@@ -1,7 +1,7 @@
 'use client';
 
 import { useAuth } from '../../hooks/useAuth';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { db } from '@/lib/firebase';
 import { doc, getDoc, collection, query, where, orderBy, onSnapshot, updateDoc } from 'firebase/firestore';
 import { useRouter } from 'next/navigation';
@@ -11,6 +11,7 @@ import { authHeaders } from '@/lib/client-auth';
 import Link from 'next/link';
 import SellerVerifiedCard from '@/components/SellerVerifiedCard';
 import ProveYourShopCard from '@/components/seller/ProveYourShopCard';
+import SellerNotificationSetup from '@/app/components/SellerNotificationSetup';
 import { getSellerBadge } from '@/lib/seller-badges';
 import { MIN_PRICE_PER_KG, MAX_PRICE_PER_KG } from '@/lib/pricing';
 
@@ -104,6 +105,8 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
   const [stats, setStats] = useState({ total: 0, pending: 0, confirmed: 0, delivered: 0, revenue: 0 });
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'new' | 'active' | 'completed'>('new');
+  const [respondingOrderId, setRespondingOrderId] = useState<string | null>(null);
+  const orderSnapshotInitialized = useRef(false);
 
   // Auto-expire stale unpaid orders (30-minute payment window)
   useEffect(() => {
@@ -218,6 +221,28 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
         else if (['confirmed', 'out_for_delivery'].includes(order.status)) confirmedCount++;
         else if (['delivered', 'completed'].includes(order.status)) { deliveredCount++; totalRevenue += order.totalAmount || 0; }
       });
+      const actionable = ordersList.filter((order) => order.status === 'paid' || order.status === 'pending_cash');
+      if (orderSnapshotInitialized.current) {
+        const previousIds = new Set(orders.map((order) => order.id));
+        const newlyArrived = actionable.filter((order) => !previousIds.has(order.id));
+        if (newlyArrived.length) {
+          setActiveTab('new');
+          if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            navigator.vibrate([350, 120, 350, 120, 700]);
+          }
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            const first = newlyArrived[0];
+            new Notification('🔥 New OGas order — action required', {
+              body: `${newlyArrived.length} new order(s). ${first.buyerName || 'A customer'} is waiting for your response.`,
+              icon: '/ogas-icon.svg',
+              tag: 'ogas-seller-new-orders',
+              requireInteraction: true,
+            });
+          }
+        }
+      } else {
+        orderSnapshotInitialized.current = true;
+      }
       setOrders(ordersList);
       setStats({ total: ordersList.length, pending: pendingCount, confirmed: confirmedCount, delivered: deliveredCount, revenue: totalRevenue });
       setLoading(false);
@@ -232,6 +257,37 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
       const data = await res.json();
       if (!data.success) throw new Error(data.message);
     } catch (err: any) { alert(err.message || 'Failed to update order. Try again.'); }
+  };
+
+  const respondToOrder = async (order: Order, action: 'accept' | 'pass') => {
+    if (respondingOrderId) return;
+    if (action === 'pass') {
+      const paid = order.paymentStatus === 'paid' || order.status === 'paid';
+      const message = paid
+        ? 'Passing on this paid order will request a refund to the buyer through Paystack. Continue?'
+        : 'Pass on this cash order? The order will be cancelled and the buyer notified.';
+      if (!window.confirm(message)) return;
+    }
+    setRespondingOrderId(order.id);
+    try {
+      const headers = await authHeaders();
+      const res = await fetch('/api/seller-order-response', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ orderId: order.id, action }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || 'Could not update order.');
+      if (action === 'accept') {
+        setActiveTab('active');
+      } else {
+        alert(data.message || 'You passed on this order.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Could not respond to this order. Please try again.');
+    } finally {
+      setRespondingOrderId(null);
+    }
   };
 
   const unlockEscrow = async (orderId: string) => {
@@ -376,8 +432,9 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
     pending_payment: 'Awaiting Payment', pending_cash: 'Cash — confirm when paid', paid: 'Paid — Accept Order',
     confirmed: 'Confirmed — Deliver', out_for_delivery: 'Out for Delivery', delivered: 'Delivered', completed: 'Completed'
   };
-  const nextAction: Record<string, { label: string; next: string; icon: any }> = {
-    paid: { label: 'ACCEPT ORDER', next: 'confirmed', icon: CheckCircle },
+  const nextAction: Record<string, { label: string; icon: any }> = {
+    paid: { label: 'ACCEPT ORDER', icon: CheckCircle },
+    pending_cash: { label: 'ACCEPT CASH ORDER', icon: CheckCircle },
   };
 
   /* --- Seller Level (Moniepoint-style progression) --- */
@@ -430,6 +487,22 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
           </span>
         </button>
       </div>
+
+      <SellerNotificationSetup sellerId={userId} />
+      {orders.some((order) => order.status === 'paid' || order.status === 'pending_cash') && (
+        <div className="mx-4 mt-3 rounded-2xl p-4 flex items-center justify-between gap-3"
+          style={{ background: '#fff0e8', border: '1.5px solid #f5b18e' }} role="alert">
+          <div>
+            <p className="text-[12px] font-black" style={{ color: '#9a3412' }}>ORDERS WAITING FOR YOUR DECISION</p>
+            <p className="text-[11px] mt-1" style={{ color: '#7c2d12' }}>
+              {orders.filter((order) => order.status === 'paid' || order.status === 'pending_cash').length} order(s) need you to accept or pass.
+            </p>
+          </div>
+          <button type="button" onClick={() => setActiveTab('new')}
+            className="shrink-0 rounded-xl px-3 py-2.5 text-[11px] font-extrabold text-white"
+            style={{ background: '#c2410c' }}>VIEW NOW</button>
+        </div>
+      )}
 
       <div className="px-4 pt-3">
         <Link href="/seller/sales-book" className="flex items-center justify-between rounded-2xl bg-white p-4 shadow-sm border border-slate-100">
@@ -749,11 +822,18 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
                 </div>
 
                 {act && (
-                  <button onClick={() => updateOrderStatus(order.id, act.next)}
-                    className="mt-3 w-full text-white font-black text-[14px] py-3.5 rounded-xl flex items-center justify-center gap-2"
-                    style={{ background: TEAL, boxShadow: '0 3px 8px rgba(18,165,176,.35)' }}>
-                    <act.icon size={17} /> {act.label}
-                  </button>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <button onClick={() => respondToOrder(order, 'accept')} disabled={respondingOrderId === order.id}
+                      className="w-full text-white font-black text-[12px] py-3.5 rounded-xl flex items-center justify-center gap-2 disabled:opacity-60"
+                      style={{ background: TEAL, boxShadow: '0 3px 8px rgba(18,165,176,.35)' }}>
+                      {respondingOrderId === order.id ? 'PLEASE WAIT…' : <><act.icon size={16} /> ACCEPT</>}
+                    </button>
+                    <button onClick={() => respondToOrder(order, 'pass')} disabled={respondingOrderId === order.id}
+                      className="w-full font-black text-[12px] py-3.5 rounded-xl disabled:opacity-60"
+                      style={{ background: '#fff1f0', color: '#b42318', border: '1px solid #f2c5c2' }}>
+                      PASS ORDER
+                    </button>
+                  </div>
                 )}
 
                 {st === 'confirmed' && (
