@@ -50,13 +50,9 @@ export default function SellerNotificationSetup({ sellerId }: { sellerId: string
       });
       if (!token) throw new Error('Your device did not provide a push token. Please try again.');
 
-      await setDoc(doc(db, 'userTokens', sellerId), {
-        tokens: arrayUnion(token),
-        updatedAt: new Date().toISOString(),
-        role: 'seller',
-      }, { merge: true });
       await setDoc(doc(db, 'sellers', sellerId), {
         fcmToken: token,
+        fcmTokens: arrayUnion(token),
         notificationsEnabled: true,
         notificationUpdatedAt: new Date(),
       }, { merge: true });
