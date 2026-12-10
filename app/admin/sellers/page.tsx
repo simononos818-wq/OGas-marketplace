@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  collection, query, getDocs, doc,
+  collection, query, getDocs,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuthContext } from '@/app/context/AuthContext';
@@ -195,7 +195,7 @@ export default function AdminSellersPage() {
   };
 
   const filtered = sellers.filter((s) => {
-    const status = s.sellerStatus || (s.isApproved ? 'approved' : 'pending');
+    const status = s.sellerStatus || (s.status === 'rejected' ? 'rejected' : sellerVerified(s) ? 'approved' : 'pending');
     if (filter !== 'all' && status !== filter) return false;
     const q = search.toLowerCase();
     return (
@@ -207,9 +207,9 @@ export default function AdminSellersPage() {
     );
   });
 
-  const pendingCount = sellers.filter((s) => !s.isApproved && s.sellerStatus !== 'rejected').length;
+  const pendingCount = sellers.filter((s) => !sellerVerified(s) && s.sellerStatus !== 'rejected' && s.status !== 'rejected').length;
   const approvedCount = sellers.filter((s) => sellerVerified(s)).length;
-  const rejectedCount = sellers.filter((s) => s.sellerStatus === 'rejected').length;
+  const rejectedCount = sellers.filter((s) => s.sellerStatus === 'rejected' || s.status === 'rejected').length;
 
   if (authLoading) {
     return (
@@ -317,8 +317,8 @@ export default function AdminSellersPage() {
           <div className="space-y-4">
             {filtered.map((seller) => {
               const userDoc = users[seller.id];
-              const isPending = !seller.isApproved && seller.sellerStatus !== 'rejected';
-              const isRejected = seller.sellerStatus === 'rejected';
+              const isRejected = seller.sellerStatus === 'rejected' || seller.status === 'rejected';
+              const isPending = !sellerVerified(seller) && !isRejected;
               const isApproved = sellerVerified(seller);
 
               return (
