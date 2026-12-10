@@ -61,7 +61,14 @@ export async function POST(req: NextRequest) {
 
     const sellerRef = adminDb.collection('sellers').doc(user.uid);
     const userRef = adminDb.collection('users').doc(user.uid);
-    const [sellerSnap, userSnap] = await Promise.all([sellerRef.get(), userRef.get()]);
+    const [sellerSnap, userSnap, phoneMatches] = await Promise.all([
+      sellerRef.get(),
+      userRef.get(),
+      adminDb.collection('sellers').where('phone', '==', phone).limit(3).get(),
+    ]);
+    if (phoneMatches.docs.some((doc) => doc.id !== user.uid)) {
+      return NextResponse.json({ success: false, message: 'This phone number is already attached to another OGas seller application.' }, { status: 409 });
+    }
     const existingSeller = sellerSnap.data() || {};
 
     if (sellerSnap.exists && existingSeller.isApproved === true && existingSeller.sellerStatus !== 'rejected') {
