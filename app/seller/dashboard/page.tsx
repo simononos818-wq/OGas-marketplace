@@ -25,6 +25,7 @@ interface Order {
   cashBalance?: number;
   cashCollected?: boolean;
   id: string;
+  buyerName?: string;
   buyerPhone: string;
   buyerAddress: string;
   items: { size: string; quantity: number; price: number }[];
@@ -107,7 +108,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
   const [activeTab, setActiveTab] = useState<'new' | 'active' | 'completed'>('new');
   const [respondingOrderId, setRespondingOrderId] = useState<string | null>(null);
   const orderSnapshotInitialized = useRef(false);
-  const knownOrderIds = useRef<Set<string>>(new Set());
+  const knownActionableOrderIds = useRef<Set<string>>(new Set());
 
   // Auto-expire stale unpaid orders (30-minute payment window)
   useEffect(() => {
@@ -224,7 +225,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
       });
       const actionable = ordersList.filter((order) => order.status === 'paid' || order.status === 'pending_cash');
       if (orderSnapshotInitialized.current) {
-        const newlyArrived = actionable.filter((order) => !knownOrderIds.current.has(order.id));
+        const newlyArrived = actionable.filter((order) => !knownActionableOrderIds.current.has(order.id));
         if (newlyArrived.length) {
           setActiveTab('new');
           if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
@@ -243,7 +244,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
       } else {
         orderSnapshotInitialized.current = true;
       }
-      knownOrderIds.current = new Set(ordersList.map((order) => order.id));
+      knownActionableOrderIds.current = new Set(actionable.map((order) => order.id));
       setOrders(ordersList);
       setStats({ total: ordersList.length, pending: pendingCount, confirmed: confirmedCount, delivered: deliveredCount, revenue: totalRevenue });
       setLoading(false);
