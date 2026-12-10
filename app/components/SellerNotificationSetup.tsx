@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { arrayUnion, doc, setDoc } from 'firebase/firestore';
+import { arrayUnion, deleteDoc, doc, setDoc } from 'firebase/firestore';
 import { getMessaging, getToken, isSupported } from 'firebase/messaging';
 import { Bell, BellRing, AlertTriangle, Loader2 } from 'lucide-react';
 import app, { db } from '@/lib/firebase';
@@ -56,6 +56,9 @@ export default function SellerNotificationSetup({ sellerId }: { sellerId: string
         notificationsEnabled: true,
         notificationUpdatedAt: new Date(),
       }, { merge: true });
+      // Remove the old shared token record so the legacy create-order trigger
+      // cannot send a second, premature seller alert to this same device.
+      await deleteDoc(doc(db, 'userTokens', sellerId)).catch(() => {});
 
       setState('enabled');
       setMessage('This device is registered for order alerts. Keep browser notifications enabled.');
