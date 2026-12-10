@@ -181,7 +181,7 @@ const BUYER_PUSH = {
   confirmed: ['✅ Order accepted', 'The seller confirmed your order. Gas is being prepared.'],
   out_for_delivery: ['🛵 Gas on the way', 'Your gas is out for delivery. Have your Door Code ready.'],
   delivered: ['✔️ Gas delivered', 'Enjoy! Tap to rate your seller.'],
-  cancelled: ['Order cancelled', 'The seller passed on this order. Any captured payment has a refund request in progress.']
+  cancelled: ['Order cancelled', 'The seller could not fulfil this order. If you paid online, your refund request is being processed.']
 };
 
 exports.notifyBuyerOnStatusChange = onDocumentUpdated('orders/{orderId}', async (event) => {
