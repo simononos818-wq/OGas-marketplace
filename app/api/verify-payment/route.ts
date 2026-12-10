@@ -24,6 +24,34 @@ async function findPaystackReference(secret: string, orderId?: string, reference
   return hit?.reference || '';
 }
 
+async function sendPaidSellerPushOnce(orderRef: FirebaseFirestore.DocumentReference, orderId: string, order: any) {
+  const claimed = await adminDb.runTransaction(async (tx) => {
+    const snap = await tx.get(orderRef);
+    const current = snap.data() || {};
+    if (current.sellerPushAlertSentAt) return false;
+    const priorClaim = current.sellerPushAlertClaimedAt;
+    const priorMs = priorClaim?.toMillis?.() ?? (priorClaim ? new Date(priorClaim).getTime() : 0);
+    if (priorMs && Date.now() - priorMs < 2 * 60 * 1000) return false;
+    tx.update(orderRef, { sellerPushAlertClaimedAt: new Date(), sellerPushAlertStatus: 'sending' });
+    return true;
+  });
+  if (!claimed) return;
+
+  const firstItem = (order.items || [])[0] || {};
+  const kg = firstItem.size ?? firstItem.kg ?? order.gasSize ?? 'gas';
+  const qty = firstItem.quantity ?? order.quantity ?? 1;
+  const amount = Number(order.totalAmount ?? order.total ?? 0);
+  const result = await sendSellerOrderPush(
+    order.sellerId,
+    orderId,
+    '🔥 PAYMENT CONFIRMED — NEW OGas ORDER',
+    `${qty} × ${kg}kg · ₦${amount.toLocaleString()}. Open Seller Studio to ACCEPT or PASS.`,
+  );
+  await orderRef.update(result.sent
+    ? { sellerPushAlertSentAt: new Date(), sellerPushAlertStatus: 'sent' }
+    : { sellerPushAlertStatus: 'failed', sellerPushAlertClaimedAt: null });
+}
+
 export async function POST(req: NextRequest) {
   try {
     const user = await requireUser(req);
@@ -70,6 +98,11 @@ export async function POST(req: NextRequest) {
     }
 
     if (order.paymentStatus === 'paid' || order.status === 'paid') {
+      try {
+        await sendPaidSellerPushOnce(orderRef, resolvedOrderId, order);
+      } catch (pushError) {
+        console.error('Seller push retry for already-paid order failed:', pushError);
+      }
       return NextResponse.json({ success: true, message: 'Already marked paid', orderId: resolvedOrderId });
     }
 
@@ -234,12 +267,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    await sendSellerOrderPush(
-      order.sellerId,
-      resolvedOrderId,
-      '🔥 PAYMENT CONFIRMED — NEW OGas ORDER',
-      `${Number(order.quantity || 1)} × ${order.gasSize || 'gas'} · ₦${expectedNaira.toLocaleString()}. Open Seller Studio to ACCEPT or PASS.`,
-    );
+    await sendPaidSellerPushOnce(orderRef, resolvedOrderId, order);
 
     await notifyPaidEscrow(resolvedOrderId);
     await postSystemMessage(
