@@ -4,6 +4,7 @@ import { requireUser } from '../../../lib/require-user';
 import { notifyPaidEscrow } from '../../../lib/escrow';
 import { postSystemMessage } from '../../../lib/chat-server';
 import { sendSms } from '../../../lib/sms';
+import { sendSellerOrderPush } from '../../../lib/push';
 
 async function findPaystackReference(secret: string, orderId?: string, reference?: string) {
   if (reference) return String(reference);
@@ -232,6 +233,13 @@ export async function POST(req: NextRequest) {
         await orderRef.update({ sellerSmsAlertStatus: 'failed', sellerSmsAlertFailedAt: new Date() }).catch(() => {});
       }
     }
+
+    await sendSellerOrderPush(
+      order.sellerId,
+      resolvedOrderId,
+      '🔥 PAYMENT CONFIRMED — NEW OGas ORDER',
+      `${Number(order.quantity || 1)} × ${order.gasSize || 'gas'} · ₦${expectedNaira.toLocaleString()}. Open Seller Studio to ACCEPT or PASS.`,
+    );
 
     await notifyPaidEscrow(resolvedOrderId);
     await postSystemMessage(
