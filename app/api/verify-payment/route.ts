@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { DocumentReference } from 'firebase-admin/firestore';
 import { adminDb } from '../../../lib/firebase-admin';
 import { requireUser } from '../../../lib/require-user';
 import { notifyPaidEscrow } from '../../../lib/escrow';
@@ -24,7 +25,7 @@ async function findPaystackReference(secret: string, orderId?: string, reference
   return hit?.reference || '';
 }
 
-async function sendPaidSellerPushOnce(orderRef: any, orderId: string, order: any) {
+async function sendPaidSellerPushOnce(orderRef: DocumentReference, orderId: string, order: any) {
   const claimed = await adminDb.runTransaction(async (tx) => {
     const snap = await tx.get(orderRef);
     const current = snap.data() || {};
