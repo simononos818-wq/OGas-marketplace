@@ -29,10 +29,11 @@ export async function POST(req: NextRequest) {
         return { ok: false as const, status: 409, message: 'This order is disputed or already cancelled.' };
       }
 
+      const paidStatuses = ['paid', 'pending_payment', 'pending'];
       const actionable = order.status === 'pending_cash' ||
-        (order.status === 'paid' && order.paymentStatus === 'paid');
-      const retryableRefund = action === 'pass' && order.status === 'paid' &&
-        order.paymentStatus === 'paid' && order.sellerResponse === 'refund_failed';
+        (order.paymentStatus === 'paid' && paidStatuses.includes(order.status));
+      const retryableRefund = action === 'pass' && order.paymentStatus === 'paid' &&
+        paidStatuses.includes(order.status) && order.sellerResponse === 'refund_failed';
       if (!actionable || (order.sellerResponse && !retryableRefund)) {
         return { ok: false as const, status: 409, message: 'This order has already been answered or is not ready for a seller response.' };
       }
@@ -50,7 +51,7 @@ export async function POST(req: NextRequest) {
         return { ok: true as const, kind: 'accepted' as const };
       }
 
-      const paid = order.paymentStatus === 'paid' || order.status === 'paid';
+      const paid = order.paymentStatus === 'paid';
       if (!paid) {
         tx.update(orderRef, {
           status: 'cancelled',
