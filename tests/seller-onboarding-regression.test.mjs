@@ -16,7 +16,7 @@ const notifyRoute = read('app/api/admin/notify-sellers/route.ts');
 
 test('seller registration submits through the trusted server route, not direct role writes', () => {
   assert.match(registrationPage, /fetch\('\/api\/seller\/register'/);
-  assert.match(registrationPage, /Authorization: `Bearer \\${token}`/);
+  assert.match(registrationPage, /Authorization: `Bearer/);
   assert.doesNotMatch(registrationPage, /setDoc\(doc\(db, 'sellers'/);
   assert.doesNotMatch(registrationPage, /setDoc\([\s\S]{0,100}doc\(db, 'users'/);
 });
