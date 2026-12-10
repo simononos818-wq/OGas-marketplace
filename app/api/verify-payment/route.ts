@@ -100,11 +100,7 @@ export async function POST(req: NextRequest) {
 
     if (order.paymentStatus === 'paid' || order.status === 'paid') {
       try {
-        try {
-      await sendPaidSellerPushOnce(orderRef, resolvedOrderId, order);
-    } catch (pushError) {
-      console.error('Seller push delivery failed after successful payment:', pushError);
-    }
+        await sendPaidSellerPushOnce(orderRef, resolvedOrderId, order);
       } catch (pushError) {
         console.error('Seller push retry for already-paid order failed:', pushError);
       }
@@ -163,6 +159,12 @@ export async function POST(req: NextRequest) {
       verifiedViaApi: true,
       updatedAt: new Date(),
     });
+
+    try {
+      await sendPaidSellerPushOnce(orderRef, resolvedOrderId, order);
+    } catch (pushError) {
+      console.error('Seller push delivery failed after successful payment:', pushError);
+    }
 
     // ── Gas Points deduction (atomic, exactly once) ────────────────────
     const pointsRedeemed = Math.max(0, Math.floor(Number(order.pointsRedeemed) || 0));
@@ -271,8 +273,6 @@ export async function POST(req: NextRequest) {
         await orderRef.update({ sellerSmsAlertStatus: 'failed', sellerSmsAlertFailedAt: new Date() }).catch(() => {});
       }
     }
-
-    await sendPaidSellerPushOnce(orderRef, resolvedOrderId, order);
 
     await notifyPaidEscrow(resolvedOrderId);
     await postSystemMessage(
