@@ -1,3 +1,5 @@
+import { sellerVerified } from './fields';
+
 export type SellerBadgeTier = 'VERIFIED' | 'TRUSTED' | 'ELITE';
 
 export const BADGE_THRESHOLDS = {
@@ -6,7 +8,7 @@ export const BADGE_THRESHOLDS = {
 } as const;
 
 export function sellerIsApproved(data: Record<string, any> | null | undefined): boolean {
-  return Boolean(data?.isApproved || data?.verified || data?.isVerified || data?.status === 'approved');
+  return sellerVerified(data);
 }
 
 export function getSellerBadge(
