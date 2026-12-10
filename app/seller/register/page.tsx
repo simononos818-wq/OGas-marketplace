@@ -4,7 +4,7 @@ import SellerEntryCards from "../../../components/SellerEntryCards";
 
 import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { doc, setDoc, serverTimestamp, collection, query, where, getDocs } from 'firebase/firestore';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { auth, db, storage } from '../../../lib/firebase';
 import { MapPin, Camera, CheckCircle, Loader2, AlertCircle, ChevronLeft, Lock, Store, BadgeCheck, Banknote } from 'lucide-react';
@@ -541,54 +541,43 @@ export default function SellerRegisterPage() {
 
       setSubmitStatus('Saving your store…');
 
-      await setDoc(doc(db, 'sellers', uid), {
-      sellerStatus: 'pending',
-        uid,
-        businessName: form.businessName,
-        sellerType: form.sellerType,
-        phone: form.phone,
-        landmark: form.landmark,
-        address: form.address,
-        location: {
-          lat: location.lat,
-          lng: location.lng,
-          accuracy: location.accuracy,
-          source: location.manual ? 'manual_pin' : 'gps',
-          confirmedAt: new Date().toISOString(),
+      const token = await auth.currentUser.getIdToken();
+      const response = await fetch('/api/seller/register', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
         },
-        stockKg: Number(form.stockKg) || 0,
-        prices: {
-          '3kg': Number(form.price3kg) || 0,
-          '6kg': Number(form.price6kg) || 0,
-          '12.5kg': Number(form.price12_5kg) || 0,
-        },
-        hours: form.hours,
-        offersDelivery: form.delivery,
-        photos: { front: finalFrontUrl ?? null, stock: finalStockUrl ?? null },
-        photosPending: !(finalFrontUrl || finalStockUrl),
-        status: 'pending',
-        verified: false,
-        isVerified: false,
-        isApproved: false,
-        isActive: false,
-        level: 3,
-        gates: {
-          profile: true,
-          location: true,
-          photos: Boolean(finalFrontUrl || finalStockUrl),
-          bankLinked: false,
-          approved: false,
-        },
-        verificationFlags: flags,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+        body: JSON.stringify({
+          seller: {
+            businessName: form.businessName,
+            sellerType: form.sellerType,
+            phone: form.phone,
+            landmark: form.landmark,
+            address: form.address,
+            location: {
+              lat: location.lat,
+              lng: location.lng,
+              accuracy: location.accuracy,
+              manual: Boolean(location.manual),
+            },
+            stockKg: Number(form.stockKg) || 0,
+            prices: {
+              '3kg': Number(form.price3kg) || 0,
+              '6kg': Number(form.price6kg) || 0,
+              '12.5kg': Number(form.price12_5kg) || 0,
+            },
+            hours: form.hours,
+            offersDelivery: form.delivery,
+            photos: { front: finalFrontUrl, stock: finalStockUrl },
+            verificationFlags: flags,
+          },
+        }),
       });
-
-      await setDoc(
-        doc(db, 'users', uid),
-        { role: 'seller', sellerStatus: 'pending' },
-        { merge: true }
-      );
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Could not submit your seller application. Please try again.');
+      }
 
       try { localStorage.removeItem(DRAFT_KEY); } catch { /* noop */ }
       try { await idb.clear(); } catch { /* noop */ }
