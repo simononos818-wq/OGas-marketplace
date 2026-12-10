@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  collection, query, getDocs, doc, updateDoc, serverTimestamp,
+  collection, query, getDocs, doc,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuthContext } from '@/app/context/AuthContext';
@@ -12,6 +12,7 @@ import {
   Loader2, Shield, AlertTriangle, User, Search, Megaphone
 } from 'lucide-react';
 import { authHeaders } from '@/lib/client-auth';
+import { sellerVerified } from '@/lib/fields';
 
 interface SellerDoc {
   id: string;
@@ -79,38 +80,30 @@ export default function AdminSellersPage() {
   const loadSellers = async () => {
     setLoading(true);
     try {
-      const snap = await getDocs(query(collection(db, 'sellers')));
+      const [snap, usersSnap] = await Promise.all([
+        getDocs(query(collection(db, 'sellers'))),
+        getDocs(query(collection(db, 'users'))),
+      ]);
       const sellerList: SellerDoc[] = [];
       snap.forEach((d) => sellerList.push({ id: d.id, ...d.data() } as SellerDoc));
 
-      // Sort: pending first, then approved, then rejected
-      sellerList.sort((a, b) => {
-        const statusOrder = { pending: 0, approved: 1, rejected: 2, unknown: 3 };
-        const getStatus = (s: SellerDoc) => {
-          if (s.sellerStatus === 'pending' || s.isApproved === false) return 'pending';
-          if (s.sellerStatus === 'rejected') return 'rejected';
-          if (s.sellerStatus === 'approved' || s.isApproved === true) return 'approved';
-          return 'unknown';
-        };
-        return statusOrder[getStatus(a)] - statusOrder[getStatus(b)];
-      });
-
+      // Rejected status is authoritative, then approved, then pending.
+      const getStatus = (s: SellerDoc) => {
+        if (s.sellerStatus === 'rejected' || s.status === 'rejected') return 'rejected';
+        if (sellerVerified(s)) return 'approved';
+        if (s.sellerStatus === 'pending' || s.isApproved === false) return 'pending';
+        return 'unknown';
+      };
+      const statusOrder = { pending: 0, approved: 1, rejected: 2, unknown: 3 };
+      sellerList.sort((a, b) => statusOrder[getStatus(a)] - statusOrder[getStatus(b)]);
       setSellers(sellerList);
 
-      // Load matching user docs for application IDs
+      // One users read for the whole page, rather than one full collection
+      // read per seller application.
       const userMap: Record<string, UserDoc> = {};
-      await Promise.all(
-        sellerList.map(async (s) => {
-          try {
-            const uSnap = await getDocs(query(collection(db, 'users')));
-            uSnap.forEach((d) => {
-              const u = d.data() as UserDoc;
-              u.uid = d.id;
-              if (d.id === s.id) userMap[d.id] = u;
-            });
-          } catch (e) {}
-        })
-      );
+      usersSnap.forEach((d) => {
+        userMap[d.id] = { ...(d.data() as UserDoc), uid: d.id };
+      });
       setUsers(userMap);
     } catch (err) {
       console.error(err);
@@ -122,41 +115,27 @@ export default function AdminSellersPage() {
   const handleApprove = async (sellerId: string) => {
     setActionLoading(sellerId);
     try {
-      const now = new Date();
-
-      // 1. Update sellers collection
-      await updateDoc(doc(db, 'sellers', sellerId), {
-        isApproved: true,
-        sellerStatus: 'approved',
-        statusBadge: 'Verified Seller',
-        verified: true,
-        isVerified: true,
-        status: 'approved',
-        isActive: true,
-        approvedAt: now,
-        approvedBy: user?.uid,
-        updatedAt: serverTimestamp(),
+      const headers = await authHeaders();
+      const response = await fetch('/api/admin/sellers/review', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ sellerId, action: 'approve' }),
       });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Approval could not be completed.');
+      }
 
-      // 2. Update users collection (THIS IS THE KEY SYNC)
-      await updateDoc(doc(db, 'users', sellerId), {
-        role: 'seller',
-        sellerStatus: 'approved',
-        approvedAt: now,
-        approvedBy: user?.uid,
-        rejectionReason: null,
-      });
-
-      setSellers((prev) =>
-        prev.map((s) =>
-          s.id === sellerId
-            ? { ...s, isApproved: true, sellerStatus: 'approved', statusBadge: 'Verified Seller', verified: true, isVerified: true, status: 'approved', isActive: true }
-            : s
-        )
-      );
-    } catch (err) {
+      setSellers((prev) => prev.map((s) => s.id === sellerId
+        ? { ...s, isApproved: true, sellerStatus: 'approved', status: 'approved', statusBadge: 'Verified Seller', verified: true, isVerified: true, isActive: true }
+        : s));
+      setUsers((prev) => ({
+        ...prev,
+        [sellerId]: { ...(prev[sellerId] || { uid: sellerId }), role: 'seller', sellerStatus: 'approved', rejectionReason: undefined },
+      }));
+    } catch (err: any) {
       console.error('Approve failed:', err);
-      alert('Failed to approve. Check console.');
+      alert(err.message || 'Failed to approve seller. Please try again.');
     } finally {
       setActionLoading(null);
     }
@@ -165,37 +144,27 @@ export default function AdminSellersPage() {
   const handleReject = async (sellerId: string, reason: string = 'Application did not meet requirements') => {
     setActionLoading(sellerId);
     try {
-      // 1. Update sellers collection
-      await updateDoc(doc(db, 'sellers', sellerId), {
-        isApproved: false,
-        sellerStatus: 'rejected',
-        statusBadge: 'Application Rejected',
-        verified: false,
-        isActive: false,
-        rejectedAt: new Date(),
-        rejectedBy: user?.uid,
-        rejectionReason: reason,
-        updatedAt: serverTimestamp(),
+      const headers = await authHeaders();
+      const response = await fetch('/api/admin/sellers/review', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ sellerId, action: 'reject', reason }),
       });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Rejection could not be completed.');
+      }
 
-      // 2. Update users collection (SYNC)
-      await updateDoc(doc(db, 'users', sellerId), {
-        sellerStatus: 'rejected',
-        rejectionReason: reason,
-        rejectedAt: new Date(),
-        rejectedBy: user?.uid,
-      });
-
-      setSellers((prev) =>
-        prev.map((s) =>
-          s.id === sellerId
-            ? { ...s, isApproved: false, sellerStatus: 'rejected', statusBadge: 'Application Rejected', verified: false, isActive: false }
-            : s
-        )
-      );
-    } catch (err) {
+      setSellers((prev) => prev.map((s) => s.id === sellerId
+        ? { ...s, isApproved: false, sellerStatus: 'rejected', status: 'rejected', statusBadge: 'Application Rejected', verified: false, isVerified: false, isActive: false }
+        : s));
+      setUsers((prev) => ({
+        ...prev,
+        [sellerId]: { ...(prev[sellerId] || { uid: sellerId }), role: 'seller', sellerStatus: 'rejected' },
+      }));
+    } catch (err: any) {
       console.error('Reject failed:', err);
-      alert('Failed to reject. Check console.');
+      alert(err.message || 'Failed to reject seller. Please try again.');
     } finally {
       setActionLoading(null);
     }
@@ -239,7 +208,7 @@ export default function AdminSellersPage() {
   });
 
   const pendingCount = sellers.filter((s) => !s.isApproved && s.sellerStatus !== 'rejected').length;
-  const approvedCount = sellers.filter((s) => s.isApproved || s.sellerStatus === 'approved').length;
+  const approvedCount = sellers.filter((s) => sellerVerified(s)).length;
   const rejectedCount = sellers.filter((s) => s.sellerStatus === 'rejected').length;
 
   if (authLoading) {
@@ -350,7 +319,7 @@ export default function AdminSellersPage() {
               const userDoc = users[seller.id];
               const isPending = !seller.isApproved && seller.sellerStatus !== 'rejected';
               const isRejected = seller.sellerStatus === 'rejected';
-              const isApproved = seller.isApproved || seller.sellerStatus === 'approved';
+              const isApproved = sellerVerified(seller);
 
               return (
                 <div
