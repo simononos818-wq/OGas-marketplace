@@ -95,7 +95,7 @@ export function useSellers(userLat?: number | null, userLng?: number | null) {
           return { ...raw, pricePerKg: derivePricePerKg(raw) };
         });
 
-        data = data.filter((s) => s.isActive !== false && (sellerVerified(s) || s.isApproved === true));
+        data = data.filter((s) => s.isActive !== false && sellerVerified(s));
 
         if (userLat != null && userLng != null) {
           data = data
