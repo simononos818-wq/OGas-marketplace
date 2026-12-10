@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
-import { adminDb } from '../../../../lib/firebase-admin';
-import { requireUser } from '../../../../lib/require-user';
+import { adminDb } from '../../../lib/firebase-admin';
+import { requireUser } from '../../../lib/require-user';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
