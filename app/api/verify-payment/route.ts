@@ -24,7 +24,7 @@ async function findPaystackReference(secret: string, orderId?: string, reference
   return hit?.reference || '';
 }
 
-async function sendPaidSellerPushOnce(orderRef: FirebaseFirestore.DocumentReference, orderId: string, order: any) {
+async function sendPaidSellerPushOnce(orderRef: any, orderId: string, order: any) {
   const claimed = await adminDb.runTransaction(async (tx) => {
     const snap = await tx.get(orderRef);
     const current = snap.data() || {};
@@ -99,7 +99,11 @@ export async function POST(req: NextRequest) {
 
     if (order.paymentStatus === 'paid' || order.status === 'paid') {
       try {
-        await sendPaidSellerPushOnce(orderRef, resolvedOrderId, order);
+        try {
+      await sendPaidSellerPushOnce(orderRef, resolvedOrderId, order);
+    } catch (pushError) {
+      console.error('Seller push delivery failed after successful payment:', pushError);
+    }
       } catch (pushError) {
         console.error('Seller push retry for already-paid order failed:', pushError);
       }
