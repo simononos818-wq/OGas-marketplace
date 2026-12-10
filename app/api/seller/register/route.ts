@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
     }
     const existingSeller = sellerSnap.data() || {};
 
-    if (sellerSnap.exists && existingSeller.isApproved === true && existingSeller.sellerStatus !== 'rejected') {
+    if (sellerSnap.exists && existingSeller.isApproved === true && existingSeller.sellerStatus !== 'rejected' && existingSeller.status !== 'rejected') {
       return NextResponse.json({ success: false, message: 'This account already has an approved OGas store. Contact support if you need to update it.' }, { status: 409 });
     }
 
@@ -127,6 +127,8 @@ export async function POST(req: NextRequest) {
       rejectionReason: FieldValue.delete(),
       rejectedAt: FieldValue.delete(),
       rejectedBy: FieldValue.delete(),
+      approvedAt: FieldValue.delete(),
+      approvedBy: FieldValue.delete(),
     }, { merge: true });
 
     batch.set(userRef, {
