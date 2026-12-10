@@ -204,6 +204,35 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // SMS is the fallback channel when the seller is away from the dashboard.
+    // A provider failure must never reverse or fail a payment already verified by Paystack.
+    if (order.sellerPhone) {
+      try {
+        const smsClaimed = await adminDb.runTransaction(async (tx) => {
+          const fresh = await tx.get(orderRef);
+          const current = fresh.data() || {};
+          if (current.sellerSmsAlertSentAt || current.sellerSmsAlertClaimedAt) return false;
+          tx.update(orderRef, { sellerSmsAlertClaimedAt: new Date(), sellerSmsAlertStatus: 'sending' });
+          return true;
+        });
+        if (smsClaimed) {
+          const firstItem = (order.items || [])[0] || {};
+          const kg = firstItem.size ?? firstItem.kg ?? order.gasSize ?? 'gas';
+          const qty = firstItem.quantity ?? order.quantity ?? 1;
+          const sms = await sendSms(
+            order.sellerPhone,
+            `OGas: NEW PAID ORDER #${resolvedOrderId.slice(-6).toUpperCase()}. ${qty} x ${kg}kg. ₦${expectedNaira.toLocaleString()}. Open OGas Seller Studio to ACCEPT or PASS.`,
+          );
+          await orderRef.update(sms.sent
+            ? { sellerSmsAlertSentAt: new Date(), sellerSmsAlertStatus: 'sent' }
+            : { sellerSmsAlertStatus: 'failed', sellerSmsAlertFailedAt: new Date() });
+        }
+      } catch (smsError) {
+        console.error('Seller order SMS backup failed:', smsError);
+        await orderRef.update({ sellerSmsAlertStatus: 'failed', sellerSmsAlertFailedAt: new Date() }).catch(() => {});
+      }
+    }
+
     await notifyPaidEscrow(resolvedOrderId);
     await postSystemMessage(
       resolvedOrderId,
