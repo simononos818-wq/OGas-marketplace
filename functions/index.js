@@ -72,39 +72,116 @@ exports.createOrder = onRequest(
 exports.saveSellerBankDetails = require("./saveSellerBankDetails").saveSellerBankDetails;
 Object.assign(exports, require('./lib/index.js'));
 
-// ================= PUSH NOTIFICATIONS (A–D build) =================
+// ================= SELLER + BUYER PUSH NOTIFICATIONS =================
 const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/firestore');
 
-async function sendPushToUser(uid, title, body, data) {
+async function sendPushToUser(uid, title, body, data = {}) {
   if (!uid) return;
   try {
-    const snap = await db.collection('userTokens').doc(uid).get();
-    const tokens = (snap.data()?.tokens || []).slice(-5);
-    if (!tokens.length) return;
-    await admin.messaging().sendEachForMulticast({
+    const [tokenSnap, sellerSnap, userSnap] = await Promise.all([
+      db.collection('userTokens').doc(uid).get(),
+      db.collection('sellers').doc(uid).get(),
+      db.collection('users').doc(uid).get(),
+    ]);
+    const tokenDoc = tokenSnap.data() || {};
+    const seller = sellerSnap.data() || {};
+    const user = userSnap.data() || {};
+    const tokens = [...new Set([
+      ...(Array.isArray(tokenDoc.tokens) ? tokenDoc.tokens : []),
+      seller.fcmToken,
+      user.fcmToken,
+    ].filter((token) => typeof token === 'string' && token.length > 20))].slice(0, 500);
+    if (!tokens.length) {
+      console.warn('push skipped: no registered device tokens for', uid);
+      return;
+    }
+
+    const orderId = String(data.orderId || '');
+    const link = orderId
+      ? `https://www.ogaslpgmarketplace.com/seller/dashboard?order=${encodeURIComponent(orderId)}`
+      : 'https://www.ogaslpgmarketplace.com/seller/dashboard';
+
+    const result = await admin.messaging().sendEachForMulticast({
       tokens,
       notification: { title, body },
-      data: data || {},
-      webpush: { notification: { icon: '/ogas-icon.svg', badge: '/ogas-icon.svg' } }
+      data: Object.fromEntries(Object.entries({ ...data, url: link }).map(([key, value]) => [key, String(value ?? '')])),
+      webpush: {
+        headers: { Urgency: 'high' },
+        notification: {
+          title,
+          body,
+          icon: 'https://www.ogaslpgmarketplace.com/ogas-icon.svg',
+          badge: 'https://www.ogaslpgmarketplace.com/ogas-icon.svg',
+          tag: orderId ? `ogas-order-${orderId}` : 'ogas-alert',
+          requireInteraction: true,
+          renotify: true,
+          vibrate: [500, 200, 500, 200, 800],
+        },
+        fcmOptions: { link },
+      },
     });
+
+    const invalid = [];
+    result.responses.forEach((response, index) => {
+      if (!response.success) {
+        const code = response.error?.code || '';
+        if (code.includes('registration-token-not-registered') || code.includes('invalid-registration-token')) {
+          invalid.push(tokens[index]);
+        }
+      }
+    });
+    if (invalid.length) {
+      await db.collection('userTokens').doc(uid).set({
+        tokens: admin.firestore.FieldValue.arrayRemove(...invalid),
+        updatedAt: new Date().toISOString(),
+      }, { merge: true });
+    }
+    console.log('push delivery attempted', { uid, successCount: result.successCount, failureCount: result.failureCount });
   } catch (err) {
     console.error('push to', uid, 'failed:', err.message);
   }
 }
 
-exports.notifySellerOnNewOrder = onDocumentCreated('orders/{orderId}', async (event) => {
+// Cash-on-collection orders are actionable as soon as they are created.
+// Card orders are deliberately NOT alerted until Paystack verification marks
+// paymentStatus=paid, preventing sellers from acting on unpaid checkouts.
+exports.notifySellerOnCashOrderCreated = onDocumentCreated('orders/{orderId}', async (event) => {
   const order = event.data?.data();
-  if (!order) return;
+  if (!order || order.status !== 'pending_cash') return;
   const first = (order.items || [])[0];
-  const desc = first ? `${first.quantity}x ${first.kg ?? first.size}kg` : 'New order';
-  await sendPushToUser(order.sellerId, '🔥 New gas order!', `${desc} — ₦${(order.total ?? order.totalAmount ?? 0).toLocaleString()}. Tap to accept.`, { orderId: event.params.orderId });
+  const kg = first?.kg ?? first?.size ?? order.gasSize ?? 'gas';
+  const qty = first?.quantity ?? order.quantity ?? 1;
+  const amount = Number(order.totalAmount ?? order.total ?? 0).toLocaleString();
+  await sendPushToUser(
+    order.sellerId,
+    '🔥 NEW OGas ORDER — ACTION REQUIRED',
+    `${qty} × ${kg}kg · ₦${amount}. Open Seller Studio to accept or pass.`,
+    { orderId: event.params.orderId, kind: 'seller_order' }
+  );
+});
+
+exports.notifySellerWhenPaymentConfirmed = onDocumentUpdated('orders/{orderId}', async (event) => {
+  const before = event.data?.before?.data();
+  const after = event.data?.after?.data();
+  if (!before || !after) return;
+  if (before.paymentStatus === 'paid' || after.paymentStatus !== 'paid') return;
+  const first = (after.items || [])[0];
+  const kg = first?.kg ?? first?.size ?? after.gasSize ?? 'gas';
+  const qty = first?.quantity ?? after.quantity ?? 1;
+  const amount = Number(after.totalAmount ?? after.total ?? 0).toLocaleString();
+  await sendPushToUser(
+    after.sellerId,
+    '🔥 PAYMENT CONFIRMED — NEW OGas ORDER',
+    `${qty} × ${kg}kg · ₦${amount}. Open Seller Studio to accept or pass.`,
+    { orderId: event.params.orderId, kind: 'seller_order' }
+  );
 });
 
 const BUYER_PUSH = {
   confirmed: ['✅ Order accepted', 'The seller confirmed your order. Gas is being prepared.'],
   out_for_delivery: ['🛵 Gas on the way', 'Your gas is out for delivery. Have your Door Code ready.'],
   delivered: ['✔️ Gas delivered', 'Enjoy! Tap to rate your seller.'],
-  cancelled: ['Order cancelled', 'Your order was cancelled. Any payment is being refunded.']
+  cancelled: ['Order cancelled', 'The seller passed on this order. Any captured payment has a refund request in progress.']
 };
 
 exports.notifyBuyerOnStatusChange = onDocumentUpdated('orders/{orderId}', async (event) => {
