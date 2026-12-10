@@ -13,6 +13,7 @@ import Link from 'next/link';
 import SellerVerifiedCard from '@/components/SellerVerifiedCard';
 import ProveYourShopCard from '@/components/seller/ProveYourShopCard';
 import { getSellerBadge } from '@/lib/seller-badges';
+import { sellerVerified } from '@/lib/fields';
 import { MIN_PRICE_PER_KG, MAX_PRICE_PER_KG } from '@/lib/pricing';
 
 const NAVY = '#16305e', TEAL = '#12a5b0';
@@ -321,7 +322,7 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
   const hasLocation = !!(sellerData?.location?.lat ?? sellerData?.lat);
   const hasPhotos = !!(sellerData?.photos?.front || sellerData?.shopPhotoUrl);
   const hasBank = !!(sellerData?.gates?.bankLinked || sellerData?.bankLocked || sellerData?.bankCode);
-  const approved = !!(sellerData?.isApproved || sellerData?.verified || sellerData?.isVerified || sellerData?.status === 'approved');
+  const approved = sellerVerified(sellerData);
   const badge = getSellerBadge(sellerData, stats.delivered);
   const sellerLevel = hasBank ? 4 : hasPhotos ? 3 : hasLocation ? 2 : hasProfile ? 1 : 0;
   const LEVEL_NAMES = ['STARTER', 'PROFILED', 'LOCATED', 'VERIFIED', 'PAYOUT-READY'];

@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test:security": "node --test tests/security-regression.test.mjs",
+    "test:security": "node --test tests/security-regression.test.mjs tests/seller-onboarding-regression.test.mjs",
     "export": "next export"
   },
   "dependencies": {

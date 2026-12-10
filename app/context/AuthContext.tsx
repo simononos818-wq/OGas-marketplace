@@ -10,7 +10,7 @@ import {
   ConfirmationResult,
   linkWithPhoneNumber,
 } from 'firebase/auth';
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import { isNgPhone, normalizeNgPhone } from '@/lib/phone';
 
@@ -62,17 +62,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const phoneRef = useRef<string>('');
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (u) => {
+    let profileUnsub: (() => void) | null = null;
+
+    const authUnsub = onAuthStateChanged(auth, (u) => {
       setUser(u);
-      if (u) {
-        const docSnap = await getDoc(doc(db, 'users', u.uid));
-        setUserData(docSnap.exists() ? docSnap.data() : null);
-      } else {
+      profileUnsub?.();
+      profileUnsub = null;
+
+      if (!u) {
         setUserData(null);
+        setLoading(false);
+        return;
       }
-      setLoading(false);
+
+      // Keep role/status in sync when the trusted server completes seller
+      // registration or an admin approves/rejects the application.
+      profileUnsub = onSnapshot(
+        doc(db, 'users', u.uid),
+        (snap) => {
+          const data = snap.exists() ? snap.data() : {};
+          setUserData({ ...data, role: data.role || 'buyer' });
+          setLoading(false);
+        },
+        (error) => {
+          console.error('user profile listener failed:', error);
+          setUserData({ role: 'buyer' });
+          setLoading(false);
+        },
+      );
     });
-    return () => unsub();
+
+    return () => {
+      authUnsub();
+      profileUnsub?.();
+    };
   }, []);
 
   const sendPhoneCode = async (phone: string) => {
@@ -113,27 +136,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const cred = await confirmationRef.current.confirm(code.trim());
     const u = cred.user;
     const existing = await getDoc(doc(db, 'users', u.uid));
-    const prevRole = existing.data()?.role;
-    const role =
-      prevRole === 'admin'
-        ? 'admin'
-        : prevRole === 'seller' || extra?.asSeller
-          ? 'seller'
-          : prevRole || 'buyer';
-    await setDoc(
-      doc(db, 'users', u.uid),
-      {
-        phone: phoneRef.current || u.phoneNumber || '',
-        name: extra?.name || existing.data()?.name || u.displayName || '',
-        role,
-        updatedAt: serverTimestamp(),
-        ...(existing.exists() ? {} : { createdAt: serverTimestamp() }),
-        ...(existing.exists() ? {} : { referredBy: localStorage.getItem('ogas_ref') || null }),
-      },
-      { merge: true },
-    );
-    const snap = await getDoc(doc(db, 'users', u.uid));
-    setUserData(snap.exists() ? snap.data() : { role, phone: u.phoneNumber });
+    const existingData = existing.data() || {};
+    const profile = {
+      phone: phoneRef.current || u.phoneNumber || '',
+      name: extra?.name || existingData.name || u.displayName || '',
+      updatedAt: serverTimestamp(),
+      ...(existing.exists() ? {} : { createdAt: serverTimestamp() }),
+      ...(existing.exists() ? {} : { referredBy: localStorage.getItem('ogas_ref') || null }),
+    };
+
+    // Role is a protected field. New buyer/seller roles are assigned by trusted
+    // server workflows, never by a browser-side Firestore write.
+    await setDoc(doc(db, 'users', u.uid), profile, { merge: true });
+    setUserData({ ...existingData, ...profile, role: existingData.role || 'buyer' });
     setUser(u);
     confirmationRef.current = null;
     return u;

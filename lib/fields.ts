@@ -12,9 +12,9 @@ export function orderBuyerId(data: Record<string, any> | null | undefined): stri
 }
 
 export function sellerVerified(data: Record<string, any> | null | undefined): boolean {
-  if (!data) return false;
-  if (data.status === 'pending' && data.isApproved !== true) return false;
-  return Boolean(data.verified ?? data.isVerified ?? data.isApproved);
+  if (!data || data.isApproved !== true) return false;
+  if (data.sellerStatus === 'rejected' || data.status === 'rejected') return false;
+  return true;
 }
 
 export function formatNaira(n: number): string {
