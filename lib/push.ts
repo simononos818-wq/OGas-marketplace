@@ -13,16 +13,11 @@ export async function sendSellerOrderPush(
     const app = getApps()[0];
     if (!app) return { sent: false };
 
-    const [sellerSnap, legacyTokensSnap] = await Promise.all([
-      adminDb.collection('sellers').doc(sellerId).get(),
-      adminDb.collection('userTokens').doc(sellerId).get(),
-    ]);
+    const sellerSnap = await adminDb.collection('sellers').doc(sellerId).get();
     const seller = sellerSnap.data() || {};
-    const legacy = legacyTokensSnap.data() || {};
     const tokens = [...new Set([
       ...(Array.isArray(seller.fcmTokens) ? seller.fcmTokens : []),
       seller.fcmToken,
-      ...(Array.isArray(legacy.tokens) ? legacy.tokens : []),
     ].filter((token) => typeof token === 'string' && token.length > 20))].slice(0, 500);
     if (!tokens.length) return { sent: false };
 
