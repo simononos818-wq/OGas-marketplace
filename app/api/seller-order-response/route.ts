@@ -84,7 +84,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, message: claim.message }, { status: claim.status });
     }
     if (claim.kind === 'accepted') {
-      return NextResponse.json({ success: true, status: 'confirmed', message: 'Order accepted. The buyer has been notified.' });
+      return NextResponse.json({ success: true, status: 'confirmed', message: 'Order accepted and moved to confirmed.' });
     }
     if (claim.kind === 'passed_cash') {
       return NextResponse.json({ success: true, status: 'cancelled', message: 'Order passed on. No payment was collected.' });
