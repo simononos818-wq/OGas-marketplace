@@ -73,7 +73,7 @@ exports.saveSellerBankDetails = require("./saveSellerBankDetails").saveSellerBan
 Object.assign(exports, require('./lib/index.js'));
 
 // ================= SELLER + BUYER PUSH NOTIFICATIONS =================
-const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/firestore');
+const { onDocumentUpdated } = require('firebase-functions/v2/firestore');
 
 async function sendPushToUser(uid, title, body, data = {}) {
   if (!uid) return;
@@ -142,40 +142,8 @@ async function sendPushToUser(uid, title, body, data = {}) {
   }
 }
 
-// Cash-on-collection orders are actionable as soon as they are created.
-// Card orders are deliberately NOT alerted until Paystack verification marks
-// paymentStatus=paid, preventing sellers from acting on unpaid checkouts.
-exports.notifySellerOnCashOrderCreated = onDocumentCreated('orders/{orderId}', async (event) => {
-  const order = event.data?.data();
-  if (!order || order.status !== 'pending_cash') return;
-  const first = (order.items || [])[0];
-  const kg = first?.kg ?? first?.size ?? order.gasSize ?? 'gas';
-  const qty = first?.quantity ?? order.quantity ?? 1;
-  const amount = Number(order.totalAmount ?? order.total ?? 0).toLocaleString();
-  await sendPushToUser(
-    order.sellerId,
-    '🔥 NEW OGas ORDER — ACTION REQUIRED',
-    `${qty} × ${kg}kg · ₦${amount}. Open Seller Studio to accept or pass.`,
-    { orderId: event.params.orderId, kind: 'seller_order' }
-  );
-});
-
-exports.notifySellerWhenPaymentConfirmed = onDocumentUpdated('orders/{orderId}', async (event) => {
-  const before = event.data?.before?.data();
-  const after = event.data?.after?.data();
-  if (!before || !after) return;
-  if (before.paymentStatus === 'paid' || after.paymentStatus !== 'paid') return;
-  const first = (after.items || [])[0];
-  const kg = first?.kg ?? first?.size ?? after.gasSize ?? 'gas';
-  const qty = first?.quantity ?? after.quantity ?? 1;
-  const amount = Number(after.totalAmount ?? after.total ?? 0).toLocaleString();
-  await sendPushToUser(
-    after.sellerId,
-    '🔥 PAYMENT CONFIRMED — NEW OGas ORDER',
-    `${qty} × ${kg}kg · ₦${amount}. Open Seller Studio to accept or pass.`,
-    { orderId: event.params.orderId, kind: 'seller_order' }
-  );
-});
+// Seller order alerts are sent by the authenticated Next.js order and payment APIs.
+// Keeping seller push triggers out of this legacy function avoids duplicate alerts.
 
 const BUYER_PUSH = {
   confirmed: ['✅ Order accepted', 'The seller confirmed your order. Gas is being prepared.'],
