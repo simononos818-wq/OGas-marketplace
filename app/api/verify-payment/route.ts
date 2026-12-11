@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { DocumentReference } from 'firebase-admin/firestore';
 import { adminDb } from '../../../lib/firebase-admin';
 import { requireUser } from '../../../lib/require-user';
 import { notifyPaidEscrow } from '../../../lib/escrow';
 import { postSystemMessage } from '../../../lib/chat-server';
+import { sendSms } from '../../../lib/sms';
+import { sendSellerOrderPush } from '../../../lib/push';
 
 async function findPaystackReference(secret: string, orderId?: string, reference?: string) {
   if (reference) return String(reference);
@@ -20,6 +23,34 @@ async function findPaystackReference(secret: string, orderId?: string, reference
     (t: any) => t.status === 'success' && t.metadata?.orderId === orderId,
   );
   return hit?.reference || '';
+}
+
+async function sendPaidSellerPushOnce(orderRef: DocumentReference, orderId: string, order: any) {
+  const claimed = await adminDb.runTransaction(async (tx) => {
+    const snap = await tx.get(orderRef);
+    const current = snap.data() || {};
+    if (current.sellerPushAlertSentAt) return false;
+    const priorClaim = current.sellerPushAlertClaimedAt;
+    const priorMs = priorClaim?.toMillis?.() ?? (priorClaim ? new Date(priorClaim).getTime() : 0);
+    if (priorMs && Date.now() - priorMs < 2 * 60 * 1000) return false;
+    tx.update(orderRef, { sellerPushAlertClaimedAt: new Date(), sellerPushAlertStatus: 'sending' });
+    return true;
+  });
+  if (!claimed) return;
+
+  const firstItem = (order.items || [])[0] || {};
+  const kg = firstItem.size ?? firstItem.kg ?? order.gasSize ?? 'gas';
+  const qty = firstItem.quantity ?? order.quantity ?? 1;
+  const amount = Number(order.totalAmount ?? order.total ?? 0);
+  const result = await sendSellerOrderPush(
+    order.sellerId,
+    orderId,
+    '🔥 PAYMENT CONFIRMED — NEW OGas ORDER',
+    `${qty} × ${kg}kg · ₦${amount.toLocaleString()}. Open Seller Studio to ACCEPT or PASS.`,
+  );
+  await orderRef.update(result.sent
+    ? { sellerPushAlertSentAt: new Date(), sellerPushAlertStatus: 'sent' }
+    : { sellerPushAlertStatus: 'failed', sellerPushAlertClaimedAt: null });
 }
 
 export async function POST(req: NextRequest) {
@@ -68,6 +99,11 @@ export async function POST(req: NextRequest) {
     }
 
     if (order.paymentStatus === 'paid' || order.status === 'paid') {
+      try {
+        await sendPaidSellerPushOnce(orderRef, resolvedOrderId, order);
+      } catch (pushError) {
+        console.error('Seller push retry for already-paid order failed:', pushError);
+      }
       return NextResponse.json({ success: true, message: 'Already marked paid', orderId: resolvedOrderId });
     }
 
@@ -124,6 +160,12 @@ export async function POST(req: NextRequest) {
       updatedAt: new Date(),
     });
 
+    try {
+      await sendPaidSellerPushOnce(orderRef, resolvedOrderId, order);
+    } catch (pushError) {
+      console.error('Seller push delivery failed after successful payment:', pushError);
+    }
+
     // ── Gas Points deduction (atomic, exactly once) ────────────────────
     const pointsRedeemed = Math.max(0, Math.floor(Number(order.pointsRedeemed) || 0));
     if (pointsRedeemed > 0 && !order.pointsDeducted && order.buyerId) {
@@ -178,6 +220,35 @@ export async function POST(req: NextRequest) {
       } catch (earnErr) {
         // Payment is already confirmed — never fail the order over points.
         console.error('GasBack failed (payment still valid):', earnErr);
+      }
+    }
+
+    // SMS is the fallback channel when the seller is away from the dashboard.
+    // A provider failure must never reverse or fail a payment already verified by Paystack.
+    if (order.sellerPhone) {
+      try {
+        const smsClaimed = await adminDb.runTransaction(async (tx) => {
+          const fresh = await tx.get(orderRef);
+          const current = fresh.data() || {};
+          if (current.sellerSmsAlertSentAt || current.sellerSmsAlertClaimedAt) return false;
+          tx.update(orderRef, { sellerSmsAlertClaimedAt: new Date(), sellerSmsAlertStatus: 'sending' });
+          return true;
+        });
+        if (smsClaimed) {
+          const firstItem = (order.items || [])[0] || {};
+          const kg = firstItem.size ?? firstItem.kg ?? order.gasSize ?? 'gas';
+          const qty = firstItem.quantity ?? order.quantity ?? 1;
+          const sms = await sendSms(
+            order.sellerPhone,
+            `OGas: NEW PAID ORDER #${resolvedOrderId.slice(-6).toUpperCase()}. ${qty} x ${kg}kg. ₦${expectedNaira.toLocaleString()}. Open OGas Seller Studio to ACCEPT or PASS.`,
+          );
+          await orderRef.update(sms.sent
+            ? { sellerSmsAlertSentAt: new Date(), sellerSmsAlertStatus: 'sent' }
+            : { sellerSmsAlertStatus: 'failed', sellerSmsAlertFailedAt: new Date() });
+        }
+      } catch (smsError) {
+        console.error('Seller order SMS backup failed:', smsError);
+        await orderRef.update({ sellerSmsAlertStatus: 'failed', sellerSmsAlertFailedAt: new Date() }).catch(() => {});
       }
     }
 
