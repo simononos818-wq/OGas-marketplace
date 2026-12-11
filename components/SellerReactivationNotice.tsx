@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, BellRing, X } from 'lucide-react';
 import { useAuth } from '@/app/hooks/useAuth';
@@ -20,21 +20,19 @@ export default function SellerReactivationNotice() {
       setNotice(null);
       return;
     }
-    const ref = doc(db, 'notifications', `${CAMPAIGN_ID}-${user.uid}`);
-    return onSnapshot(ref, (snapshot) => {
-      if (!snapshot.exists()) {
-        setNotice(null);
-        return;
-      }
-      const data = snapshot.data();
-      if (data.userId !== user.uid || data.type !== 'seller_reactivation' || data.read === true) {
+    const noticesQuery = query(collection(db, 'notifications'), where('userId', '==', user.uid));
+    return onSnapshot(noticesQuery, (snapshot) => {
+      const match = snapshot.docs
+        .map((item) => item.data())
+        .find((data) => data.type === 'seller_reactivation' && data.campaignId === CAMPAIGN_ID && data.read !== true);
+      if (!match) {
         setNotice(null);
         return;
       }
       setNotice({
-        title: String(data.title || 'Continue your OGas seller registration'),
-        body: String(data.body || 'Your OGas seller registration is waiting. Continue where you left off.'),
-        route: typeof data.route === 'string' ? data.route : '/seller/register',
+        title: String(match.title || 'Continue your OGas seller registration'),
+        body: String(match.body || 'Your OGas seller registration is waiting. Continue where you left off.'),
+        route: typeof match.route === 'string' ? match.route : '/seller/register',
       });
       setDismissed(false);
     }, (error) => console.warn('Seller reactivation notice unavailable:', error));
