@@ -58,7 +58,15 @@ export async function reserveGasPointsForCheckout(
       if (pending.pointsReservationStatus === 'reserved' ||
           pending.pointsReservationStatus === 'released' ||
           pending.pointsDeducted === true) return;
-      legacyHeld += whole(pending.pointsRedeemed);
+      const legacyPoints = whole(pending.pointsRedeemed);
+      if (legacyPoints > 0) {
+        legacyHeld += legacyPoints;
+        tx.update(doc.ref, {
+          pointsReserved: legacyPoints,
+          pointsReservationStatus: 'reserved',
+          legacyPointsReservationMigratedAt: new Date(),
+        });
+      }
     });
     const effectiveReserved = aggregateReserved + legacyHeld;
     const available = Math.max(0, balance - effectiveReserved);
