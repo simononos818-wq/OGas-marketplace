@@ -101,3 +101,47 @@ test('customer receipt page loads only through the public receipt API', () => {
   assert.match(receiptPage, /cache: 'no-store'/);
   assert.doesNotMatch(receiptPage, /from ['"]firebase\/firestore['"]/);
 });
+
+
+const firestoreRules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+const verifyPayment = readFileSync(new URL('../app/api/verify-payment/route.ts', import.meta.url), 'utf8');
+const paymentWebhook = readFileSync(new URL('../app/api/webhook/route.ts', import.meta.url), 'utf8');
+const expireOrders = readFileSync(new URL('../app/api/expire-orders/route.ts', import.meta.url), 'utf8');
+const backendFunctions = readFileSync(new URL('../functions-backend/index.js', import.meta.url), 'utf8');
+
+test('Gas Points and check-in fields are server-controlled in Firestore rules', () => {
+  for (const field of ['gasPoints', 'checkInStreak', 'lastCheckIn', 'promoKg']) {
+    assert.match(firestoreRules, new RegExp(field));
+  }
+  assert.match(firestoreRules, /'referredBy'/);
+});
+
+test('manual payment verification binds Paystack reference and order metadata', () => {
+  assert.match(verifyPayment, /verifiedReference !== reference/);
+  assert.match(verifyPayment, /storedReference && storedReference !== reference/);
+  assert.match(verifyPayment, /metaOrderId !== resolvedOrderId/);
+  assert.match(verifyPayment, /paidKobo !== expectedKobo/);
+});
+
+test('Paystack webhook binds event, verified transaction and stored order reference', () => {
+  assert.match(paymentWebhook, /verifiedReference !== String\(reference\)/);
+  assert.match(paymentWebhook, /verifiedOrderId !== resolvedOrderId/);
+  assert.match(paymentWebhook, /order\.paystackRef !== reference/);
+  assert.match(paymentWebhook, /Number\(paidKobo\) !== expectedKobo/);
+});
+
+test('lazy order expiry checks ownership and uses a Firestore transaction', () => {
+  assert.match(expireOrders, /order\.buyerId !== user\.uid && order\.sellerId !== user\.uid/);
+  assert.match(expireOrders, /adminDb\.runTransaction/);
+  assert.match(expireOrders, /order\.paymentStatus !== 'pending'/);
+});
+
+test('referral claim and both reward credits are inside one transaction', () => {
+  const referralStart = backendFunctions.indexOf('exports.onReferralFirstOrder = onDocumentUpdated(');
+  const referralEnd = backendFunctions.indexOf('// ===== GAS CREDIT:', referralStart);
+  const referralBlock = backendFunctions.slice(referralStart, referralEnd);
+  assert.match(referralBlock, /db\.runTransaction/);
+  assert.match(referralBlock, /claimSnap\.data\(\)\?\.paid === true/);
+  assert.match(referralBlock, /referral_buyer/);
+  assert.match(referralBlock, /wallet_bonus|referral_bonus/);
+});
