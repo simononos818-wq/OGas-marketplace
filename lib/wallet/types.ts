@@ -1,5 +1,5 @@
 export type WalletAccountType = 'customer' | 'seller';
-export type WalletBucket = 'available' | 'reserved';
+export type WalletBucket = 'available' | 'pending' | 'reserved';
 export type JournalSide = 'debit' | 'credit';
 
 export type WalletEventType =
