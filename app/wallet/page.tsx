@@ -121,7 +121,7 @@ export default function WalletPage() {
         {data?.seller && (
           <section className="rounded-2xl bg-white p-4 shadow-sm">
             <div className="flex items-center gap-2"><div className="rounded-xl bg-teal-50 p-2"><Store size={19} color={TEAL} /></div><div><h2 className="font-extrabold text-[#16305e]">Seller earnings wallet</h2><p className="text-[10px] text-slate-400">Marketplace proceeds from completed orders</p></div></div>
-            <p className="mt-5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Available to withdraw</p>
+            <p className="mt-5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Available seller proceeds</p>
             <p className="mt-1 text-3xl font-black tracking-tight text-[#16305e]">{naira(data.seller.availableKobo)}</p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <div className="rounded-xl bg-amber-50 p-3"><p className="text-[10px] text-amber-700">Pending clearance</p><p className="mt-1 text-sm font-extrabold text-amber-900">{naira(data.seller.pendingKobo)}</p></div>
