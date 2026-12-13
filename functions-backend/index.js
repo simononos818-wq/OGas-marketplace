@@ -536,9 +536,11 @@ exports.reconcilePayments = onSchedule('every 30 minutes', async () => {
         if (!(expected > 0) || paidKobo !== expected) {
           console.error('recon exact amount mismatch', d.id); continue;
         }
-        await settlePaidOrder(db, d.ref, o, d.id, o.paystackRef, paidKobo);
-        if (o.buyerPhone) await sendSMS(o.buyerPhone, 'OGas: your payment don confirm. Your order is now active.');
-        console.log('recon settled paid:', d.id);
+        const settlement = await settlePaidOrder(db, d.ref, o, d.id, o.paystackRef, paidKobo);
+        if ((settlement.status === 'settled' || settlement.status === 'points_review') && o.buyerPhone) {
+          await sendSMS(o.buyerPhone, 'OGas: your payment don confirm. Your order is now active.');
+        }
+        console.log('recon settlement result:', d.id, settlement.status);
       } else if (ps === 'abandoned' || ps === 'failed') {
         await db.runTransaction(async (tx) => {
           const latest = await tx.get(d.ref);
