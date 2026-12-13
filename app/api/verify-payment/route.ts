@@ -91,8 +91,10 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    await notifyPaidEscrow(resolvedOrderId);
-    await postSystemMessage(resolvedOrderId, 'Chat is open. Payment is locked in escrow until Door Code or buyer confirm.');
+    if (settlement.status !== 'already_paid') {
+      await notifyPaidEscrow(resolvedOrderId);
+      await postSystemMessage(resolvedOrderId, 'Chat is open. Payment is locked in escrow until Door Code or buyer confirm.');
+    }
     return NextResponse.json({
       success: true,
       message: settlement.status === 'points_review'
