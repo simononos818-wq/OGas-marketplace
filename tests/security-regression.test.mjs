@@ -224,3 +224,16 @@ test('buyer and seller wallets are separate account types and balance buckets', 
   assert.match(walletTypes, /WalletBucket = 'available' \| 'pending' \| 'reserved'/);
   assert.match(walletLedger, /account\.accountType !== item\.expectedType/);
 });
+
+
+const walletSummaryRoute = readFileSync(new URL('../app/api/wallet/summary/route.ts', import.meta.url), 'utf8');
+const walletScreen = readFileSync(new URL('../app/wallet/page.tsx', import.meta.url), 'utf8');
+
+test('wallet preview is authenticated and cannot move money', () => {
+  assert.match(walletSummaryRoute, /requireUser\(req\)/);
+  assert.match(walletSummaryRoute, /fundingEnabled: false/);
+  assert.match(walletSummaryRoute, /spendingEnabled: false/);
+  assert.match(walletSummaryRoute, /withdrawalsEnabled: false/);
+  assert.match(walletScreen, /Wallet preview — money movement is not enabled/);
+  assert.match(walletScreen, /Your existing OGas payment options are unchanged/);
+});
