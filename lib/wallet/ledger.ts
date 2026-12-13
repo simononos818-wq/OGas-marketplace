@@ -71,8 +71,11 @@ export async function postWalletJournal(
     }
   }
 
-  if (!Number.isSafeInteger(debits) || !Number.isSafeInteger(credits) || debits !== credits) {
-    throw new Error('Journal is not balanced: total debits must equal total credits');
+  if (!Number.isSafeInteger(debits) || !Number.isSafeInteger(credits) || debits !== credits || debits !== input.amountKobo) {
+    throw new Error('Journal is not balanced: total debits and credits must equal amountKobo');
+  }
+  if (bucketDeltas.size > 0 && !input.ownerUid) {
+    throw new Error('ownerUid is required for wallet-account postings');
   }
 
   const journalId = stableId(input.idempotencyKey);
@@ -83,6 +86,15 @@ export async function postWalletJournal(
   return adminDb.runTransaction(async (tx) => {
     const existingJournal = await tx.get(journalRef);
     if (existingJournal.exists) {
+      const existing = existingJournal.data() || {};
+      if (
+        existing.eventType !== input.eventType ||
+        existing.sourceReference !== input.sourceReference ||
+        existing.amountKobo !== input.amountKobo ||
+        (existing.ownerUid || null) !== (input.ownerUid || null)
+      ) {
+        throw new Error('Idempotency key conflict: key was already used for a different journal');
+      }
       return { journalId, alreadyPosted: true };
     }
 
@@ -99,10 +111,13 @@ export async function postWalletJournal(
 
     for (const item of bucketDeltas.values()) {
       const account = accounts.get(item.accountId)!;
-      if (item.expectedType && account.accountType !== item.expectedType) {
+      if (!item.expectedType || account.accountType !== item.expectedType) {
         throw new Error('Wallet account type mismatch');
       }
-      const current = Number(account[`${item.bucket}Kobo`] || 0);
+      if (account.ownerUid !== input.ownerUid) {
+        throw new Error('Wallet account owner mismatch');
+      }
+      const current = account[`${item.bucket}Kobo`] ?? 0;
       if (!Number.isSafeInteger(current) || current < 0) {
         throw new Error('Wallet account has an invalid balance');
       }
