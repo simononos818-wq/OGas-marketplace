@@ -29,13 +29,13 @@ export async function reserveGasPointsForCheckout(
     const [orderSnap, userSnap] = await Promise.all([tx.get(orderRef), tx.get(userRef)]);
     if (!orderSnap.exists) return { ok: false, reason: 'order_missing' };
     const order = orderSnap.data() || {};
-    if (order.buyerId !== args.buyerId) return { ok: false, reason: 'not_order_buyer' };
+    if ((order.buyerId || order.userId || order.buyerUid) !== args.buyerId) return { ok: false, reason: 'not_order_buyer' };
     if (order.paymentStatus === 'paid' || order.status === 'paid' ||
         order.status === 'cancelled' || order.escrowStatus === 'held' ||
         order.escrowStatus === 'released' || order.paymentMethod === 'cash') {
       return { ok: false, reason: 'order_not_payable' };
     }
-    if (order.pointsReservationStatus === 'reserved') {
+    if (order.paymentStatus === 'pending' && order.paystackRef && order.pointsReservationStatus !== 'released') {\n      return { ok: false, reason: 'payment_attempt_active' };\n    }\n    if (order.pointsReservationStatus === 'reserved') {
       return { ok: false, reason: 'reservation_already_active' };
     }
 
@@ -50,11 +50,11 @@ export async function reserveGasPointsForCheckout(
     if (Math.round(charged * 100) < 10000) return { ok: false, reason: 'below_paystack_minimum' };
 
     if (applied > 0) {
-      tx.set(userRef, { gasPointsReserved: alreadyReserved + applied }, { merge: true });
+      tx.set(userRef, { gasPointsReserved: effectiveReserved + applied }, { merge: true });
     }
     tx.update(orderRef, {
       paystackRef: args.reference,
-      paymentStatus: 'initializing',
+      paymentStatus: 'pending',
       escrowStatus: 'pending',
       ogasCommissionPercent: args.commissionPercent,
       usedSplitPayment: false,
