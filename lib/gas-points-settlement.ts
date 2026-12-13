@@ -6,10 +6,7 @@ type ReservationResult =
 
 const whole = (value: unknown) => Math.max(0, Math.floor(Number(value) || 0));
 
-/**
- * Atomically reserves a buyer's Gas Points before a Paystack request is made.
- * The user aggregate prevents two different orders from spending the same balance.
- */
+/** Atomically reserves points before a Paystack request is sent. */
 export async function reserveGasPointsForCheckout(
   db: Firestore,
   args: {
@@ -24,30 +21,55 @@ export async function reserveGasPointsForCheckout(
 ): Promise<ReservationResult> {
   const orderRef = db.collection('orders').doc(args.orderId);
   const userRef = db.collection('users').doc(args.buyerId);
+  const legacyPendingQuery = db.collection('orders')
+    .where('buyerId', '==', args.buyerId)
+    .where('paymentStatus', '==', 'pending');
 
   return db.runTransaction(async (tx) => {
-    const [orderSnap, userSnap] = await Promise.all([tx.get(orderRef), tx.get(userRef)]);
+    const [orderSnap, userSnap, pendingSnap] = await Promise.all([
+      tx.get(orderRef),
+      tx.get(userRef),
+      tx.get(legacyPendingQuery),
+    ]);
     if (!orderSnap.exists) return { ok: false, reason: 'order_missing' };
     const order = orderSnap.data() || {};
-    if ((order.buyerId || order.userId || order.buyerUid) !== args.buyerId) return { ok: false, reason: 'not_order_buyer' };
+    if ((order.buyerId || order.userId || order.buyerUid) !== args.buyerId) {
+      return { ok: false, reason: 'not_order_buyer' };
+    }
     if (order.paymentStatus === 'paid' || order.status === 'paid' ||
         order.status === 'cancelled' || order.escrowStatus === 'held' ||
         order.escrowStatus === 'released' || order.paymentMethod === 'cash') {
       return { ok: false, reason: 'order_not_payable' };
     }
-    if (order.paymentStatus === 'pending' && order.paystackRef && order.pointsReservationStatus !== 'released') {\n      return { ok: false, reason: 'payment_attempt_active' };\n    }\n    if (order.pointsReservationStatus === 'reserved') {
+    if (order.paymentStatus === 'pending' && order.paystackRef &&
+        order.pointsReservationStatus !== 'released') {
+      return { ok: false, reason: 'payment_attempt_active' };
+    }
+    if (order.pointsReservationStatus === 'reserved') {
       return { ok: false, reason: 'reservation_already_active' };
     }
 
     const balance = whole(userSnap.data()?.gasPoints);
-    const alreadyReserved = whole(userSnap.data()?.gasPointsReserved);
-    const available = Math.max(0, balance - alreadyReserved);
+    const aggregateReserved = whole(userSnap.data()?.gasPointsReserved);
+    let legacyHeld = 0;
+    pendingSnap.forEach((doc) => {
+      if (doc.id === args.orderId) return;
+      const pending = doc.data();
+      if (pending.pointsReservationStatus === 'reserved' ||
+          pending.pointsReservationStatus === 'released' ||
+          pending.pointsDeducted === true) return;
+      legacyHeld += whole(pending.pointsRedeemed);
+    });
+    const effectiveReserved = aggregateReserved + legacyHeld;
+    const available = Math.max(0, balance - effectiveReserved);
     const requested = whole(args.requestedPoints);
     const byShare = Math.floor(args.expectedNaira * 0.10);
     const byMinimumCharge = Math.max(0, Math.floor(args.expectedNaira - 100));
     const applied = Math.min(requested, available, byShare, byMinimumCharge);
     const charged = args.expectedNaira - applied;
-    if (Math.round(charged * 100) < 10000) return { ok: false, reason: 'below_paystack_minimum' };
+    if (Math.round(charged * 100) < 10000) {
+      return { ok: false, reason: 'below_paystack_minimum' };
+    }
 
     if (applied > 0) {
       tx.set(userRef, { gasPointsReserved: effectiveReserved + applied }, { merge: true });
@@ -71,7 +93,7 @@ export async function reserveGasPointsForCheckout(
   });
 }
 
-/** Release a reservation exactly once after a failed/expired checkout. */
+/** Release a reservation exactly once after Paystack confirms failure/abandonment. */
 export async function releaseGasPointsReservation(
   db: Firestore,
   orderId: string,
@@ -87,7 +109,7 @@ export async function releaseGasPointsReservation(
     if (order.paymentStatus === 'paid' || order.status === 'paid') return false;
     if (order.pointsReservationStatus !== 'reserved') return false;
 
-    const buyerId = String(order.buyerId || '');
+    const buyerId = String(order.buyerId || order.userId || order.buyerUid || '');
     const points = whole(order.pointsReserved ?? order.pointsRedeemed);
     const userRef = buyerId ? db.collection('users').doc(buyerId) : null;
     const userSnap = userRef ? await tx.get(userRef) : null;
@@ -107,8 +129,9 @@ export async function releaseGasPointsReservation(
 }
 
 /**
- * Marks a verified payment paid and consumes the exact reservation in the same
- * Firestore transaction. It never partially deducts points.
+ * Atomically records a verified payment and consumes the exact points
+ * reservation. If the full redemption cannot be honoured, the payment remains
+ * paid but the points are flagged for review; a partial debit is never made.
  */
 export async function settleVerifiedPayment(
   db: Firestore,
@@ -126,9 +149,6 @@ export async function settleVerifiedPayment(
     const orderSnap = await tx.get(orderRef);
     if (!orderSnap.exists) return { status: 'missing_order' as const };
     const order = orderSnap.data() || {};
-    if (order.paymentStatus === 'paid' || order.status === 'paid') {
-      return { status: 'already_paid' as const };
-    }
     if (!order.paystackRef || order.paystackRef !== args.reference) {
       return { status: 'reference_mismatch' as const };
     }
@@ -136,41 +156,50 @@ export async function settleVerifiedPayment(
       return { status: 'amount_mismatch' as const };
     }
 
-    const buyerId = String(order.buyerId || '');
-    const reservedPoints = whole(order.pointsReserved ?? order.pointsRedeemed);
-    const reservationStatus = order.pointsReservationStatus;
+    const wasPaid = order.paymentStatus === 'paid' || order.status === 'paid';
+    const points = whole(order.pointsReserved ?? order.pointsRedeemed);
+    const buyerId = String(order.buyerId || order.userId || order.buyerUid || '');
     const userRef = buyerId ? db.collection('users').doc(buyerId) : null;
     const userSnap = userRef ? await tx.get(userRef) : null;
     const balance = whole(userSnap?.data()?.gasPoints);
     const reservedAggregate = whole(userSnap?.data()?.gasPointsReserved);
+    const reservationState = order.pointsReservationStatus;
 
-    let pointsReview = false;
-    if (reservedPoints > 0 && userRef) {
-      if (reservationStatus === 'reserved') {
-        if (balance < reservedPoints || reservedAggregate < reservedPoints) {
-          pointsReview = true;
-        } else {
-          tx.set(userRef, {
-            gasPoints: balance - reservedPoints,
-            gasPointsReserved: reservedAggregate - reservedPoints,
-          }, { merge: true });
-        }
-      } else if (reservationStatus === 'consumed' || order.pointsDeducted === true) {
-        // A legacy/duplicate path already consumed this reservation.
-      } else {
-        // Legacy orders did not maintain an aggregate reservation. Deduct only
-        // if the full promised amount is still available; never partially debit.
-        if (balance < reservedPoints) pointsReview = true;
-        else tx.set(userRef, { gasPoints: balance - reservedPoints }, { merge: true });
-      }
+    if (wasPaid && points === 0) return { status: 'already_paid' as const };
+    if (wasPaid && order.pointsDeducted === true &&
+        whole(order.pointsDeductedCount) === points) {
+      return { status: 'already_paid' as const };
     }
 
-    if (reservedPoints > 0 && userRef && !pointsReview &&
-        reservationStatus !== 'consumed' && order.pointsDeducted !== true) {
+    let pointsReview = points > 0 && !userRef;
+    let needsDebit = points > 0 && !!userRef && order.pointsDeducted !== true;
+    if (points > 0 && order.pointsDeducted === true &&
+        whole(order.pointsDeductedCount) !== points) {
+      // A historical partial debit cannot safely be guessed or repeated.
+      pointsReview = true;
+      needsDebit = false;
+    } else if (points > 0 && reservationState === 'consumed') {
+      needsDebit = false;
+    } else if (points > 0 && reservationState === 'reserved') {
+      if (balance < points || reservedAggregate < points) pointsReview = true;
+    } else if (points > 0 && needsDebit && balance < points) {
+      pointsReview = true;
+    }
+
+    if (needsDebit && !pointsReview && userRef) {
+      if (reservationState === 'reserved') {
+        tx.set(userRef, {
+          gasPoints: balance - points,
+          gasPointsReserved: reservedAggregate - points,
+        }, { merge: true });
+      } else {
+        // Legacy order: debit only if the full promised amount remains available.
+        tx.set(userRef, { gasPoints: balance - points }, { merge: true });
+      }
       tx.set(db.collection('pointsTransactions').doc('spend_' + args.orderId), {
         uid: buyerId,
         type: 'spend',
-        points: reservedPoints,
+        points,
         reason: 'order_discount',
         orderId: args.orderId,
         createdAt: new Date(),
@@ -189,9 +218,9 @@ export async function settleVerifiedPayment(
       verifiedViaApi: args.via === 'api' ? true : (order.verifiedViaApi || false),
       verifiedViaWebhook: args.via === 'webhook' ? true : (order.verifiedViaWebhook || false),
       verifiedViaReconciliation: args.via === 'reconciliation' ? true : (order.verifiedViaReconciliation || false),
-      pointsDeducted: reservedPoints === 0 || (!pointsReview && !!userRef),
-      pointsDeductedCount: pointsReview ? 0 : reservedPoints,
-      pointsReservationStatus: pointsReview ? 'review' : (reservedPoints > 0 ? 'consumed' : 'none'),
+      pointsDeducted: points === 0 || (!pointsReview && !!userRef),
+      pointsDeductedCount: pointsReview ? 0 : points,
+      pointsReservationStatus: pointsReview ? 'review' : (points > 0 ? 'consumed' : 'none'),
       pointsSettlementStatus: pointsReview ? 'needs_review' : 'settled',
       updatedAt: new Date(),
     });
