@@ -492,7 +492,7 @@ exports.expireUnpaidOrders = onSchedule('every 10 minutes', async () => {
           status: 'expired',
           paymentStatus: 'expired',
           escrowStatus: 'expired',
-          pointsReservationStatus: current.pointsReservationStatus === 'reserved' ? 'released' : current.pointsReservationStatus,
+          pointsReservationStatus: current.pointsReservationStatus === 'reserved' || current.pointsReservationStatus === 'none' ? 'released' : current.pointsReservationStatus,
           pointsReserved: 0,
           pointsReservationReleasedAt: new Date(),
           pointsReservationReleaseReason: 'paystack_' + transaction.status,
