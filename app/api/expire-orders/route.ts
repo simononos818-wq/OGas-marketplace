@@ -14,9 +14,11 @@ export async function POST(req: NextRequest) {
     const secret = process.env.PAYSTACK_SECRET_KEY;
     if (!secret) return NextResponse.json({ success: false, message: 'Payment not configured' }, { status: 500 });
     const body = await req.json().catch(() => ({}));
-    const orderIds: string[] = Array.isArray(body.orderIds)
-      ? [...new Set(body.orderIds.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0).slice(0, 50))]
-      : [];
+    const rawOrderIds: unknown[] = Array.isArray(body.orderIds) ? body.orderIds : [];
+    const orderIds = rawOrderIds.reduce<string[]>((ids, id) => {
+      if (typeof id === 'string' && id.length > 0 && !ids.includes(id) && ids.length < 50) ids.push(id);
+      return ids;
+    }, []);
     let expiredCount = 0;
     let settledCount = 0;
 
