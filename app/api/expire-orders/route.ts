@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
             status: 'expired',
             paymentStatus: 'expired',
             escrowStatus: 'expired',
-            pointsReservationStatus: current.pointsReservationStatus === 'reserved' ? 'released' : current.pointsReservationStatus,
+            pointsReservationStatus: current.pointsReservationStatus === 'reserved' || current.pointsReservationStatus === 'none' ? 'released' : current.pointsReservationStatus,
             pointsReserved: 0,
             pointsReservationReleasedAt: new Date(),
             pointsReservationReleaseReason: 'paystack_' + verified.data.status,
