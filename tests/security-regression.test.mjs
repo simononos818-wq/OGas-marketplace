@@ -191,3 +191,49 @@ test('seller stock uses declared registration stock instead of a fabricated defa
   assert.match(sellerDashboard, /sellerData\?\.kgInStock \?\? sellerData\?\.stockKg \?\? 0/);
   assert.match(inventoryRoute, /seller\.kgInStock \?\? seller\.stockKg \?\? 0/);
 });
+
+
+const walletLedger = readFileSync(new URL('../lib/wallet/ledger.ts', import.meta.url), 'utf8');
+const walletMoney = readFileSync(new URL('../lib/wallet/money.ts', import.meta.url), 'utf8');
+const walletTypes = readFileSync(new URL('../lib/wallet/types.ts', import.meta.url), 'utf8');
+
+test('wallet collections are owner-readable and client-write-denied', () => {
+  assert.match(rules, /match \/walletAccounts\/{accountId}/);
+  assert.match(rules, /match \/walletJournals\/{journalId}/);
+  assert.match(rules, /match \/walletEvents\/{eventKey}/);
+  assert.match(rules, /match \/walletWithdrawals\/{withdrawalId}/);
+  assert.match(rules, /allow create, update, delete: if false;/);
+  assert.match(rules, /allow read, write: if false;/);
+});
+
+test('wallet ledger enforces balanced integer-kobo postings and transaction idempotency', () => {
+  assert.match(walletLedger, /debits !== credits \|\| debits !== input\.amountKobo/);
+  assert.match(walletLedger, /stableId\(input\.idempotencyKey\)/);
+  assert.match(walletLedger, /Idempotency key conflict/);
+  assert.match(walletLedger, /requestFingerprint/);
+  assert.match(walletLedger, /adminDb\.runTransaction/);
+  assert.match(walletLedger, /tx\.create\(journalRef/);
+  assert.match(walletLedger, /Insufficient wallet balance/);
+  assert.match(walletLedger, /Wallet account owner mismatch/);
+  assert.match(walletMoney, /Number\.isSafeInteger/);
+  assert.match(walletTypes, /'customer' \| 'seller'/);
+});
+
+test('buyer and seller wallets are separate account types and balance buckets', () => {
+  assert.match(walletTypes, /WalletAccountType = 'customer' \| 'seller'/);
+  assert.match(walletTypes, /WalletBucket = 'available' \| 'pending' \| 'reserved'/);
+  assert.match(walletLedger, /account\.accountType !== item\.expectedType/);
+});
+
+
+const walletSummaryRoute = readFileSync(new URL('../app/api/wallet/summary/route.ts', import.meta.url), 'utf8');
+const walletScreen = readFileSync(new URL('../app/wallet/page.tsx', import.meta.url), 'utf8');
+
+test('wallet preview is authenticated and cannot move money', () => {
+  assert.match(walletSummaryRoute, /requireUser\(req\)/);
+  assert.match(walletSummaryRoute, /fundingEnabled: false/);
+  assert.match(walletSummaryRoute, /spendingEnabled: false/);
+  assert.match(walletSummaryRoute, /withdrawalsEnabled: false/);
+  assert.match(walletScreen, /Wallet preview — money movement is not enabled/);
+  assert.match(walletScreen, /Your existing OGas payment options are unchanged/);
+});

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Flame, User, ClipboardList, MessageSquare, CookingPot } from 'lucide-react';
+import { Flame, User, ClipboardList, MessageSquare, CookingPot, WalletCards } from 'lucide-react';
 import { useChatList } from '@/hooks/useChat';
 
 export default function BottomNav() {
@@ -13,6 +13,7 @@ export default function BottomNav() {
     { href: '/', icon: Flame, label: 'Gas' },
     { href: '/orders', icon: ClipboardList, label: 'Orders' },
     { href: '/kitchen', icon: CookingPot, label: 'Kitchen' },
+    { href: '/wallet', icon: WalletCards, label: 'Wallet' },
     { href: '/chat', icon: MessageSquare, label: 'Chat' },
     { href: '/profile', icon: User, label: 'Me' },
   ];
