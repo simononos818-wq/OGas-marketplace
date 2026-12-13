@@ -126,7 +126,7 @@ test('Gas Points reservation is atomic and uses a server-side reserved balance',
 test('Gas Points redemption is exact and never partially deducted', () => {
   assert.match(gasPointsSettlement, /balance < reservedPoints/);
   assert.match(gasPointsSettlement, /pointsDeductedCount: pointsReview \? 0 : reservedPoints/);
-  assert.ok(gasPointsSettlement.includes("pointsReservationStatus: pointsReview ? 'review' : (reservedPoints > 0 ? 'consumed'"));
+  assert.ok(gasPointsSettlement.includes("pointsReservationStatus: pointsReview ? 'review' : (points > 0 ? 'consumed'"));
   assert.doesNotMatch(gasPointsSettlement, /Math\.min\(reservedPoints, balance\)/);
 });
 
