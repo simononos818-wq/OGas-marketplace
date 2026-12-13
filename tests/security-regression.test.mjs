@@ -221,6 +221,6 @@ test('wallet ledger enforces balanced integer-kobo postings and transaction idem
 
 test('buyer and seller wallets are separate account types and balance buckets', () => {
   assert.match(walletTypes, /WalletAccountType = 'customer' \| 'seller'/);
-  assert.match(walletTypes, /WalletBucket = 'available' \| 'reserved'/);
+  assert.match(walletTypes, /WalletBucket = 'available' \| 'pending' \| 'reserved'/);
   assert.match(walletLedger, /account\.accountType !== item\.expectedType/);
 });
