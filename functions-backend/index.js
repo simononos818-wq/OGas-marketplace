@@ -376,15 +376,15 @@ async function settlePaidOrder(db, orderRef, order, orderId, reference, paidKobo
     const reservedTotal = Math.max(0, Math.floor(Number(userSnap?.data()?.gasPointsReserved) || 0));
     const reservationState = current.pointsReservationStatus;
     let needsReview = points > 0 && !userRef;
-
-    if (points > 0 && current.pointsDeducted === true &&
-        Number(current.pointsDeductedCount || 0) !== points) needsReview = true;
-    if (points > 0 && userRef) {
+    if (points > 0 && current.pointsDeducted === true) {
+      if (Number(current.pointsDeductedCount || 0) !== points) needsReview = true;
+      // A previously recorded full debit is already settled; a mismatch is for review.
+    } else if (points > 0 && reservationState === 'consumed') {
+      needsReview = true;
+    } else if (points > 0 && userRef) {
       if (reservationState === 'reserved') {
         if (balance < points || reservedTotal < points) needsReview = true;
         else tx.set(userRef, { gasPoints: balance - points, gasPointsReserved: reservedTotal - points }, { merge: true });
-      } else if (reservationState === 'consumed' || current.pointsDeducted === true) {
-        // Idempotent replay: redemption already settled.
       } else if (balance < points) {
         needsReview = true;
       } else {
