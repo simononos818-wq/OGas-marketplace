@@ -242,72 +242,106 @@ exports.onReferralFirstOrder = onDocumentUpdated(
     if (!buyerId) return;
 
     const db = admin.firestore();
-    const buyerSnap = await db.collection('users').doc(buyerId).get();
-    const buyer = buyerSnap.data();
-    if (!buyer) return;
+    const orderId = event.params.orderId;
+    const buyerRef = db.collection('users').doc(buyerId);
+    const buyerSnap = await buyerRef.get();
+    const referrerId = buyerSnap.data()?.referredBy;
+    if (!referrerId || referrerId === buyerId) return;
 
-    const referrerId = buyer.referredBy;
-    if (!referrerId) return; // not a referral signup
-
-    // One referral pays exactly once
     const referralRef = db.collection('referrals').doc(referrerId + '_' + buyerId);
-    const snap = await referralRef.get();
-    if (snap.exists && snap.data() && snap.data().paid) return;
+    const sellerRef = db.collection('sellers').doc(referrerId);
+    // Stable ledger IDs make transaction retries safe as well as the claim.
+    const referrerPointsLog = db.collection('pointsTransactions').doc('referral_' + referrerId + '_' + buyerId);
+    const buyerPointsLog = db.collection('pointsTransactions').doc('referral_buyer_' + referrerId + '_' + buyerId);
+    const walletLog = db.collection('walletTransactions').doc('referral_' + referrerId + '_' + buyerId);
 
-    // Sellers earn cash; everyone else earns Gas Points
-    const referrerSellerSnap = await db.collection('sellers').doc(referrerId).get();
-    const referrerIsSeller = referrerSellerSnap.exists;
+    let paidAsSeller = false;
+    try {
+      const outcome = await db.runTransaction(async (tx) => {
+        const [claimSnap, sellerSnap] = await Promise.all([
+          tx.get(referralRef),
+          tx.get(sellerRef),
+        ]);
+        if (claimSnap.exists && claimSnap.data()?.paid === true) return false;
 
-    const batch = db.batch();
-    batch.set(referralRef, {
-      referrerId: referrerId, buyerId: buyerId, orderId: event.params.orderId,
-      amount: REFERRAL_GP, currency: referrerIsSeller ? 'NGN' : 'GP', paid: true,
-      paidAt: admin.firestore.FieldValue.serverTimestamp(),
-    }, { merge: true });
+        const referrerIsSeller = sellerSnap.exists;
+        paidAsSeller = referrerIsSeller;
 
-    if (referrerIsSeller) {
-      batch.set(db.collection('wallets').doc(referrerId), {
-        balance: admin.firestore.FieldValue.increment(REFERRAL_GP),
-        totalReferralBonus: admin.firestore.FieldValue.increment(REFERRAL_GP),
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-      }, { merge: true });
-      batch.set(db.collection('walletTransactions').doc(), {
-        userId: referrerId, type: 'referral_bonus', amount: REFERRAL_GP,
-        orderId: event.params.orderId, counterparty: buyerId,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        tx.set(referralRef, {
+          referrerId,
+          buyerId,
+          orderId,
+          amount: REFERRAL_GP,
+          currency: referrerIsSeller ? 'NGN' : 'GP',
+          paid: true,
+          paidAt: admin.firestore.FieldValue.serverTimestamp(),
+        }, { merge: true });
+
+        if (referrerIsSeller) {
+          tx.set(db.collection('wallets').doc(referrerId), {
+            balance: admin.firestore.FieldValue.increment(REFERRAL_GP),
+            totalReferralBonus: admin.firestore.FieldValue.increment(REFERRAL_GP),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          }, { merge: true });
+          tx.set(walletLog, {
+            userId: referrerId,
+            type: 'referral_bonus',
+            amount: REFERRAL_GP,
+            orderId,
+            counterparty: buyerId,
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+        } else {
+          tx.set(db.collection('users').doc(referrerId), {
+            gasPoints: admin.firestore.FieldValue.increment(REFERRAL_GP),
+          }, { merge: true });
+          tx.set(referrerPointsLog, {
+            uid: referrerId,
+            type: 'earn',
+            points: REFERRAL_GP,
+            reason: 'referral',
+            orderId,
+            counterparty: buyerId,
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+        }
+
+        tx.set(buyerRef, {
+          gasPoints: admin.firestore.FieldValue.increment(REFERRAL_GP),
+        }, { merge: true });
+        tx.set(buyerPointsLog, {
+          uid: buyerId,
+          type: 'earn',
+          points: REFERRAL_GP,
+          reason: 'referral_buyer',
+          orderId,
+          counterparty: referrerId,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        return true;
       });
-    } else {
-      batch.set(db.collection('users').doc(referrerId), {
-        gasPoints: admin.firestore.FieldValue.increment(REFERRAL_GP),
-      }, { merge: true });
-      batch.set(db.collection('pointsTransactions').doc(), {
-        uid: referrerId, type: 'earn', points: REFERRAL_GP,
-        reason: 'referral', orderId: event.params.orderId, counterparty: buyerId,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-      });
+
+      if (!outcome) return;
+    } catch (error) {
+      console.error('Referral transaction failed:', error);
+      throw error;
     }
-
-    // Buyer welcome bonus: 300 Gas Points
-    batch.set(db.collection('users').doc(buyerId), {
-      gasPoints: admin.firestore.FieldValue.increment(REFERRAL_GP),
-    }, { merge: true });
-    batch.set(db.collection('pointsTransactions').doc(), {
-      uid: buyerId, type: 'earn', points: REFERRAL_GP,
-      reason: 'referral_buyer', orderId: event.params.orderId, counterparty: referrerId,
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
-    });
-    await batch.commit();
 
     await sendPush(
       referrerId,
       'Referral Bonus!',
-      referrerIsSeller
+      paidAsSeller
         ? 'N300 has entered your Earnings Tank.'
         : `${REFERRAL_GP} Gas Points have entered your tank.`,
       { type: 'referral' }
     );
-    await sendPush(buyerId, 'Welcome Bonus!', `${REFERRAL_GP} Gas Points have entered your tank.`, { type: 'referral' });
-    console.log('Referral paid: ' + referrerId + ' <- ' + buyerId + (referrerIsSeller ? ' (cash)' : ' (GP)'));
+    await sendPush(
+      buyerId,
+      'Welcome Bonus!',
+      `${REFERRAL_GP} Gas Points have entered your tank.`,
+      { type: 'referral' }
+    );
+    console.log('Referral paid: ' + referrerId + ' <- ' + buyerId + (paidAsSeller ? ' (cash)' : ' (GP)'));
   });
 
 // ===== GAS CREDIT: 300 credit on FIRST completed order (every buyer) =====
@@ -320,67 +354,160 @@ const FIRST_ORDER_CREDIT = 300;
 const EXPIRY_MINUTES = 30;
 
 async function settlePaidOrder(db, orderRef, order, orderId, reference, paidKobo) {
-  await orderRef.update({
-    status: 'paid', paymentStatus: 'paid', escrowStatus: 'held',
-    paystackRef: reference, paystackAmount: paidKobo,
-    paidAt: new Date(), verifiedAt: new Date(), verifiedViaReconciliation: true,
-    updatedAt: new Date(),
-  });
-  const pointsRedeemed = Math.max(0, Math.floor(Number(order.pointsRedeemed) || 0));
-  if (pointsRedeemed > 0 && !order.pointsDeducted && order.buyerId) {
-    const buyerRef = db.collection('users').doc(order.buyerId);
-    const logRef = db.collection('pointsTransactions').doc();
-    try {
-      await db.runTransaction(async (tx) => {
-        const [o, u] = await Promise.all([tx.get(orderRef), tx.get(buyerRef)]);
-        if (o.data()?.pointsDeducted) return;
-        const bal = Math.max(0, Math.floor(Number(u.data()?.gasPoints) || 0));
-        const deduct = Math.min(pointsRedeemed, bal);
-        tx.set(buyerRef, { gasPoints: bal - deduct }, { merge: true });
-        tx.update(orderRef, { pointsDeducted: true, pointsDeductedCount: deduct });
-        tx.set(logRef, { uid: order.buyerId, type: 'spend', points: deduct, reason: 'order_discount', orderId, createdAt: new Date() });
-      });
-    } catch (e) { console.error('recon points deduction failed:', e.message); }
+  const expectedNaira = Number(order.chargedAmount ?? order.totalAmount ?? order.total ?? order.totalPrice ?? 0);
+  const expectedKobo = Math.round(expectedNaira * 100);
+  if (!reference || order.paystackRef !== reference || !(expectedKobo > 0) || Number(paidKobo) !== expectedKobo) {
+    console.error('recon payment reference/amount mismatch:', orderId);
+    return { status: 'mismatch' };
   }
-  const expectedNaira = Number(order.chargedAmount ?? order.totalAmount ?? order.total ?? 0);
-  if (!order.pointsEarned && order.buyerId && expectedNaira > 0) {
-    const buyerRef = db.collection('users').doc(order.buyerId);
-    const logRef = db.collection('pointsTransactions').doc();
-    try {
+
+  const result = await db.runTransaction(async (tx) => {
+    const latest = await tx.get(orderRef);
+    if (!latest.exists) return { status: 'missing' };
+    const current = latest.data() || {};
+    if (current.paymentStatus === 'paid' || current.status === 'paid') return { status: 'already_paid' };
+    if (current.paystackRef !== reference) return { status: 'reference_mismatch' };
+
+    const points = Math.max(0, Math.floor(Number(current.pointsReserved ?? current.pointsRedeemed) || 0));
+    const buyerId = String(current.buyerId || '');
+    const userRef = buyerId ? db.collection('users').doc(buyerId) : null;
+    const userSnap = userRef ? await tx.get(userRef) : null;
+    const balance = Math.max(0, Math.floor(Number(userSnap?.data()?.gasPoints) || 0));
+    const reservedTotal = Math.max(0, Math.floor(Number(userSnap?.data()?.gasPointsReserved) || 0));
+    const reservationState = current.pointsReservationStatus;
+    let needsReview = points > 0 && !userRef;
+    if (points > 0 && current.pointsDeducted === true) {
+      if (Number(current.pointsDeductedCount || 0) !== points) needsReview = true;
+      // A previously recorded full debit is already settled; a mismatch is for review.
+    } else if (points > 0 && (reservationState === 'consumed' || reservationState === 'review')) {
+      needsReview = true;
+    } else if (points > 0 && userRef) {
+      if (reservationState === 'reserved') {
+        if (balance < points || reservedTotal < points) needsReview = true;
+        else tx.set(userRef, { gasPoints: balance - points, gasPointsReserved: reservedTotal - points }, { merge: true });
+      } else if (balance < points) {
+        needsReview = true;
+      } else {
+        // Legacy order without aggregate reservation: debit only the full amount.
+        tx.set(userRef, { gasPoints: balance - points }, { merge: true });
+      }
+    }
+
+    if (points > 0 && userRef && !needsReview &&
+        reservationState !== 'consumed' && current.pointsDeducted !== true) {
+      tx.set(db.collection('pointsTransactions').doc('spend_' + orderId), {
+        uid: buyerId, type: 'spend', points, reason: 'order_discount',
+        orderId, createdAt: new Date(),
+      }, { merge: true });
+    }
+
+    tx.update(orderRef, {
+      status: 'paid', paymentStatus: 'paid', escrowStatus: 'held',
+      paystackRef: reference, paystackAmount: Number(paidKobo),
+      paidAt: current.paidAt || new Date(), verifiedAt: new Date(),
+      verifiedViaReconciliation: true,
+      pointsDeducted: points === 0 || (!!userRef && !needsReview),
+      pointsDeductedCount: needsReview ? 0 : points,
+      pointsReservationStatus: needsReview ? 'review' : (points > 0 ? 'consumed' : 'none'),
+      pointsSettlementStatus: needsReview ? 'needs_review' : 'settled',
+      updatedAt: new Date(),
+    });
+    return { status: needsReview ? 'points_review' : 'settled' };
+  });
+
+  if (result.status === 'settled' || result.status === 'points_review') {
+    const buyerId = order.buyerId;
+    if (buyerId && expectedNaira > 0) {
+      const buyerRef = db.collection('users').doc(buyerId);
       await db.runTransaction(async (tx) => {
-        const o = await tx.get(orderRef);
-        if (o.data()?.pointsEarned) return;
+        const [latest, buyer] = await Promise.all([tx.get(orderRef), tx.get(buyerRef)]);
+        if (latest.data()?.pointsEarned) return;
         const earn = Math.min(500, Math.floor(expectedNaira * 0.02));
         tx.update(orderRef, { pointsEarned: true, pointsEarnedCount: earn });
-        if (earn <= 0) return;
-        const u = await tx.get(buyerRef);
-        const bal = Math.max(0, Math.floor(Number(u.data()?.gasPoints) || 0));
-        tx.set(buyerRef, { gasPoints: bal + earn }, { merge: true });
-        tx.set(logRef, { uid: order.buyerId, type: 'earn', points: earn, reason: 'order_cashback', orderId, createdAt: new Date() });
+        if (earn > 0) {
+          const bal = Math.max(0, Math.floor(Number(buyer.data()?.gasPoints) || 0));
+          tx.set(buyerRef, { gasPoints: bal + earn }, { merge: true });
+          tx.set(db.collection('pointsTransactions').doc('earn_' + orderId), {
+            uid: buyerId, type: 'earn', points: earn, reason: 'order_cashback',
+            orderId, createdAt: new Date(),
+          }, { merge: true });
+        }
       });
-    } catch (e) { console.error('recon GasBack failed:', e.message); }
+    }
   }
+  return result;
 }
 
 // A) Expire unpaid ONLINE orders (checkout started, never completed).
 //    Cash orders (pending_cash / paymentMethod cash / no paystackRef) are NEVER touched.
 exports.expireUnpaidOrders = onSchedule('every 10 minutes', async () => {
+  if (!PAYSTACK_SECRET) return;
   const db = admin.firestore();
-  const cutoff = Date.now() - EXPIRY_MINUTES * 60 * 1000;
+  const now = Date.now();
   const snap = await db.collection('orders').where('paymentStatus', '==', 'pending').get();
-  const batch = db.batch();
-  let n = 0;
-  snap.forEach((d) => {
-    const o = d.data();
-    if (!o.paystackRef) return;
-    if (o.paymentMethod === 'cash' || o.status === 'pending_cash') return;
-    const ts = o.updatedAt?.toMillis ? o.updatedAt.toMillis() : new Date(o.updatedAt || 0).getTime();
-    if (ts >= cutoff) return;
-    batch.update(d.ref, { status: 'cancelled', paymentStatus: 'expired',
-      cancelledAt: new Date(), expiredReason: 'payment_timeout', updatedAt: new Date() });
-    n++;
-  });
-  if (n) { await batch.commit(); console.log('expired unpaid orders:', n); }
+
+  for (const d of snap.docs) {
+    const order = d.data();
+    const reference = String(order.paystackRef || '');
+    if (!reference || order.paymentMethod === 'cash' || order.status === 'pending_cash') continue;
+    const expiryMs = order.expiresAt?.toMillis
+      ? order.expiresAt.toMillis()
+      : (order.expiresAt ? new Date(order.expiresAt).getTime() : 0);
+    const updatedMs = order.updatedAt?.toMillis
+      ? order.updatedAt.toMillis()
+      : new Date(order.updatedAt || 0).getTime();
+    const stale = expiryMs ? expiryMs < now : updatedMs < now - EXPIRY_MINUTES * 60 * 1000;
+    if (!stale) continue;
+
+    try {
+      // Never release points based only on a local timer. Ask Paystack first:
+      // a successful charge must be settled even if its webhook was delayed.
+      const response = await fetch('https://api.paystack.co/transaction/verify/' + encodeURIComponent(reference), {
+        headers: { Authorization: 'Bearer ' + PAYSTACK_SECRET },
+      });
+      const verified = await response.json();
+      if (!response.ok || !verified.status) continue;
+      const transaction = verified.data || {};
+      if (transaction.reference !== reference ||
+          String(transaction.metadata?.orderId || '') !== d.id) continue;
+
+      if (transaction.status === 'success') {
+        await settlePaidOrder(db, d.ref, order, d.id, reference, Number(transaction.amount));
+        continue;
+      }
+      if (transaction.status !== 'abandoned' && transaction.status !== 'failed') continue;
+
+      await db.runTransaction(async (tx) => {
+        const latest = await tx.get(d.ref);
+        if (!latest.exists) return;
+        const current = latest.data() || {};
+        if (current.paymentStatus !== 'pending' || current.paystackRef !== reference) return;
+        const points = Math.max(0, Math.floor(Number(current.pointsReserved ?? current.pointsRedeemed) || 0));
+        const buyerId = String(current.buyerId || '');
+        const userRef = buyerId ? db.collection('users').doc(buyerId) : null;
+        const userSnap = userRef ? await tx.get(userRef) : null;
+        if (current.pointsReservationStatus === 'reserved' && userRef && points > 0) {
+          const reserved = Math.max(0, Math.floor(Number(userSnap.data()?.gasPointsReserved) || 0));
+          tx.set(userRef, { gasPointsReserved: Math.max(0, reserved - points) }, { merge: true });
+        }
+        tx.update(d.ref, {
+          status: 'expired',
+          paymentStatus: 'expired',
+          escrowStatus: 'expired',
+          pointsReservationStatus: current.pointsReservationStatus === 'reserved' || current.pointsReservationStatus === 'none' ? 'released' : current.pointsReservationStatus,
+          pointsReserved: 0,
+          pointsReservationReleasedAt: new Date(),
+          pointsReservationReleaseReason: 'paystack_' + transaction.status,
+          cancelledAt: new Date(),
+          expiredReason: 'paystack_' + transaction.status,
+          updatedAt: new Date(),
+        });
+      });
+      console.log('expired confirmed failed Paystack checkout:', d.id, transaction.status);
+    } catch (e) {
+      console.error('expiry verification failed:', d.id, e.message);
+    }
+  }
 });
 
 // B) Reconcile: check every pending online order against Paystack reality.
@@ -399,19 +526,49 @@ exports.reconcilePayments = onSchedule('every 30 minutes', async () => {
         { headers: { Authorization: 'Bearer ' + PAYSTACK_SECRET } });
       const v = await r.json();
       const ps = v.data?.status;
+      if (v.data?.reference !== o.paystackRef ||
+          String(v.data?.metadata?.orderId || '') !== d.id) {
+        console.error('recon reference/metadata mismatch', d.id); continue;
+      }
       if (ps === 'success') {
         const paidKobo = Number(v.data.amount);
-        const expected = Math.round(Number(o.chargedAmount ?? o.totalAmount ?? o.total ?? 0) * 100);
-        if (expected > 0 && Math.abs(paidKobo - expected) > 100) {
-          console.error('recon amount mismatch', d.id); continue;
+        const expected = Math.round(Number(o.chargedAmount ?? o.totalAmount ?? o.total ?? o.totalPrice ?? 0) * 100);
+        if (!(expected > 0) || paidKobo !== expected) {
+          console.error('recon exact amount mismatch', d.id); continue;
         }
-        await settlePaidOrder(db, d.ref, o, d.id, o.paystackRef, paidKobo);
-        if (o.buyerPhone) await sendSMS(o.buyerPhone, 'OGas: your payment don confirm. Your order is now active.');
-        console.log('recon settled paid:', d.id);
+        const settlement = await settlePaidOrder(db, d.ref, o, d.id, o.paystackRef, paidKobo);
+        if ((settlement.status === 'settled' || settlement.status === 'points_review') && o.buyerPhone) {
+          await sendSMS(o.buyerPhone, 'OGas: your payment don confirm. Your order is now active.');
+        }
+        console.log('recon settlement result:', d.id, settlement.status);
       } else if (ps === 'abandoned' || ps === 'failed') {
-        await d.ref.update({ status: 'cancelled', paymentStatus: ps,
-          cancelledAt: new Date(), expiredReason: 'paystack_' + ps, updatedAt: new Date() });
-        console.log('recon cancelled ' + ps + ':', d.id);
+        await db.runTransaction(async (tx) => {
+          const latest = await tx.get(d.ref);
+          if (!latest.exists) return;
+          const current = latest.data() || {};
+          if (current.paymentStatus !== 'pending' || current.paystackRef !== o.paystackRef) return;
+          const points = Math.max(0, Math.floor(Number(current.pointsReserved ?? current.pointsRedeemed) || 0));
+          const buyerId = String(current.buyerId || '');
+          const userRef = buyerId ? db.collection('users').doc(buyerId) : null;
+          const userSnap = userRef ? await tx.get(userRef) : null;
+          if (current.pointsReservationStatus === 'reserved' && userRef && points > 0) {
+            const reserved = Math.max(0, Math.floor(Number(userSnap.data()?.gasPointsReserved) || 0));
+            tx.set(userRef, { gasPointsReserved: Math.max(0, reserved - points) }, { merge: true });
+          }
+          tx.update(d.ref, {
+            status: 'expired',
+            paymentStatus: 'expired',
+            escrowStatus: 'expired',
+            pointsReservationStatus: current.pointsReservationStatus === 'reserved' || current.pointsReservationStatus === 'none' ? 'released' : current.pointsReservationStatus,
+            pointsReserved: 0,
+            pointsReservationReleasedAt: new Date(),
+            pointsReservationReleaseReason: 'paystack_' + ps,
+            cancelledAt: new Date(),
+            expiredReason: 'paystack_' + ps,
+            updatedAt: new Date(),
+          });
+        });
+        console.log('recon expired and released reservation ' + ps + ':', d.id);
       }
     } catch (e) { console.error('recon error', d.id, e.message); }
   }

@@ -12,7 +12,8 @@ const orderStatus = readFileSync(new URL('../app/api/order-status/route.ts', imp
 test('client cannot grant itself admin privileges', () => {
   assert.match(rules, /request\.auth\.token\.get\('admin', false\) == true/);
   assert.match(rules, /hasProtectedUserFields/);
-  assert.match(rules, /hasAny\(\['role', 'admin', 'isAdmin', 'permissions'\]\)/);
+  assert.match(rules, /request\.resource\.data\.get\('role', 'buyer'\) in \['buyer', 'seller'\]/);
+  assert.match(rules, /hasAny\(\['role', 'admin', 'isAdmin', 'permissions'/);
 });
 
 test('orders and chat are participant-scoped and server-write-only', () => {
@@ -105,4 +106,58 @@ test('customer receipt page loads only through the public receipt API', () => {
   assert.match(receiptPage, /\/api\/public-receipt\//);
   assert.match(receiptPage, /cache: 'no-store'/);
   assert.doesNotMatch(receiptPage, /from ['"]firebase\/firestore['"]/);
+});
+
+
+const gasPointsSettlement = readFileSync(new URL('../lib/gas-points-settlement.ts', import.meta.url), 'utf8');
+const checkoutRoute = readFileSync(new URL('../app/api/checkout/route.ts', import.meta.url), 'utf8');
+const verifyPaymentRoute = readFileSync(new URL('../app/api/verify-payment/route.ts', import.meta.url), 'utf8');
+const paymentWebhookRoute = readFileSync(new URL('../app/api/webhook/route.ts', import.meta.url), 'utf8');
+const expiryRoute = readFileSync(new URL('../app/api/expire-orders/route.ts', import.meta.url), 'utf8');
+const backendFunctions = readFileSync(new URL('../functions-backend/index.js', import.meta.url), 'utf8');
+
+test('Gas Points reservation is atomic and uses a server-side reserved balance', () => {
+  assert.match(gasPointsSettlement, /db\.runTransaction/);
+  assert.match(gasPointsSettlement, /gasPointsReserved/);
+  assert.match(gasPointsSettlement, /legacyPendingQuery/);
+  assert.match(checkoutRoute, /reserveGasPointsForCheckout/);
+  assert.doesNotMatch(checkoutRoute, /pendingSnap\.forEach/);
+});
+
+test('Gas Points redemption is exact and never partially deducted', () => {
+  assert.match(gasPointsSettlement, /balance < points/);
+  assert.ok(gasPointsSettlement.includes("pointsDeductedCount: pointsReview ? 0 : points"));
+  assert.ok(gasPointsSettlement.includes("pointsReservationStatus: pointsReview ? 'review' : (points > 0 ? 'consumed'"));
+  assert.doesNotMatch(gasPointsSettlement, /Math\.min\(reservedPoints, balance\)/);
+});
+
+test('all Paystack settlement paths bind the stored reference and exact amount', () => {
+  assert.match(verifyPaymentRoute, /order\.paystackRef/);
+  assert.match(verifyPaymentRoute, /data\.data\?\.reference !== storedReference/);
+  assert.match(paymentWebhookRoute, /order\.paystackRef !== reference/);
+  assert.match(paymentWebhookRoute, /settleVerifiedPayment/);
+  assert.match(backendFunctions, /paidKobo\) !== expectedKobo/);
+  assert.match(backendFunctions, /transaction\.reference !== reference/);
+});
+
+test('failed checkout expiry releases reserved points only after Paystack verification', () => {
+  assert.match(expiryRoute, /api\.paystack\.co\/transaction\/verify/);
+  assert.ok(expiryRoute.includes("verified.data.status !== 'abandoned' && verified.data.status !== 'failed'"));
+  assert.match(expiryRoute, /gasPointsReserved/);
+  assert.match(backendFunctions, /pointsReservationReleaseReason/);
+});
+
+test('clients cannot change Gas Points balances or reservations', () => {
+  assert.match(rules, /gasPointsReserved/);
+  assert.match(rules, /checkInStreak/);
+  assert.match(rules, /referredBy/);
+});
+
+test('referral rewards use one transaction and stable ledger IDs', () => {
+  const referralStart = backendFunctions.indexOf('exports.onReferralFirstOrder =');
+  const referralEnd = backendFunctions.indexOf('// ===== GAS CREDIT', referralStart);
+  const referral = backendFunctions.slice(referralStart, referralEnd);
+  assert.match(referral, /db\.runTransaction/);
+  assert.match(referral, /referral_buyer_/);
+  assert.match(referral, /if \(!outcome\) return/);
 });

@@ -34,7 +34,7 @@ service cloud.firestore {
     }
 
     function hasProtectedUserFields(data) {
-      return data.keys().hasAny(['role', 'admin', 'isAdmin', 'permissions']);
+      return data.keys().hasAny(['admin', 'isAdmin', 'permissions', 'gasPoints', 'gasPointsReserved', 'checkInStreak', 'lastCheckIn', 'promoKg']);
     }
 
     // USERS: a user can edit their own ordinary profile fields, never roles.
@@ -42,11 +42,12 @@ service cloud.firestore {
       allow get: if signedIn() && (request.auth.uid == userId || isAdmin());
       allow list: if isAdmin();
       allow create: if signedIn() && request.auth.uid == userId
-        && !hasProtectedUserFields(request.resource.data);
+        && !hasProtectedUserFields(request.resource.data)
+        && request.resource.data.get('role', 'buyer') in ['buyer', 'seller'];
       allow update: if isAdmin() || (
         signedIn() && request.auth.uid == userId &&
         !request.resource.data.diff(resource.data).affectedKeys()
-          .hasAny(['role', 'admin', 'isAdmin', 'permissions'])
+          .hasAny(['role', 'admin', 'isAdmin', 'permissions', 'gasPoints', 'gasPointsReserved', 'checkInStreak', 'lastCheckIn', 'promoKg', 'referredBy'])
       );
       allow delete: if false;
     }

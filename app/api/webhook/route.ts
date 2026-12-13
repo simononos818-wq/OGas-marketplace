@@ -4,6 +4,7 @@ import { adminDb } from '../../../lib/firebase-admin';
 import { notifyPaidEscrow } from '../../../lib/escrow';
 import { postSystemMessage } from '../../../lib/chat-server';
 import { notifyOrderEvent } from '../../../lib/notify';
+import { settleVerifiedPayment } from '../../../lib/gas-points-settlement';
 
 export async function POST(req: NextRequest) {
   try {
@@ -45,119 +46,71 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ received: true, skipped: 'not_success' });
     }
 
-    const resolvedOrderId = orderId || verified.data?.metadata?.orderId;
-    if (!resolvedOrderId) {
-      return NextResponse.json({ received: true, skipped: 'no_order' });
+    const verifiedOrderId = String(verified.data?.metadata?.orderId || '');
+    if (!verifiedOrderId || (orderId && orderId !== verifiedOrderId) ||
+        verified.data?.reference !== reference) {
+      return NextResponse.json({ received: true, skipped: 'reference_or_metadata_mismatch' });
     }
-
+    const resolvedOrderId = verifiedOrderId;
     const orderRef = adminDb.collection('orders').doc(resolvedOrderId);
     const orderSnap = await orderRef.get();
-    if (!orderSnap.exists) {
-      return NextResponse.json({ received: true, skipped: 'missing_order' });
-    }
+    if (!orderSnap.exists) return NextResponse.json({ received: true, skipped: 'missing_order' });
     const order = orderSnap.data()!;
-    if (order.paymentStatus === 'paid' || order.status === 'paid') {
-      return NextResponse.json({ received: true, message: 'Already processed' });
+    if (order.paystackRef !== reference) {
+      return NextResponse.json({ received: true, skipped: 'stored_reference_mismatch' });
     }
 
-    const paidKobo = verified.data.amount;
-
-    // If Gas Points were applied at checkout, the expected amount is the
-    // reduced chargedAmount, not the full order total.
-    const expectedNaira = Number(
-      order.chargedAmount ?? order.totalAmount ?? order.total ?? order.totalPrice ?? 0,
-    );
+    const paidKobo = Number(verified.data.amount);
+    const expectedNaira = Number(order.chargedAmount ?? order.totalAmount ?? order.total ?? order.totalPrice ?? 0);
     const expectedKobo = Math.round(expectedNaira * 100);
-    const cardFeeKobo = Math.max(0, paidKobo - expectedKobo);
-    // Paystack may pass its card fee to the customer (charged = order total + fee).
-    // Accept expected total up to +₦2,500 fee cap; record the fee for clean accounting.
-    if (!(expectedNaira > 0) || paidKobo < expectedKobo - 100 || cardFeeKobo > 250000) {
-      console.error('webhook amount mismatch', { orderId: resolvedOrderId, paidKobo, expectedNaira });
+    const settlement = await settleVerifiedPayment(adminDb, {
+      orderId: resolvedOrderId,
+      reference,
+      paidKobo,
+      expectedKobo,
+      via: 'webhook',
+      customerEmail: verified.data.customer?.email || null,
+    });
+    if (settlement.status === 'reference_mismatch' || settlement.status === 'amount_mismatch') {
+      console.error('webhook payment mismatch', { orderId: resolvedOrderId, reference, paidKobo, expectedKobo });
       try {
-        await adminDb.collection('webhookAlerts').add({
-          type: 'amount_mismatch',
+        await adminDb.collection('webhookAlerts').doc('mismatch_' + resolvedOrderId).set({
+          type: settlement.status,
           orderId: resolvedOrderId,
           reference,
           paidKobo,
-          expectedNaira,
+          expectedKobo,
           createdAt: new Date(),
-        });
-      } catch (alertErr) {
-        console.error('webhook alert write failed:', alertErr);
-      }
-      return NextResponse.json({ received: true, skipped: 'amount_mismatch' });
+        }, { merge: true });
+      } catch (alertErr) { console.error('webhook alert write failed:', alertErr); }
+      return NextResponse.json({ received: true, skipped: settlement.status });
+    }
+    if (settlement.status === 'missing_order') {
+      return NextResponse.json({ received: true, skipped: 'missing_order' });
+    }
+    if (settlement.status === 'already_paid') {
+      return NextResponse.json({ received: true, message: 'Already processed' });
     }
 
-    await orderRef.update({
-      status: 'paid',
-      paymentStatus: 'paid',
-      escrowStatus: 'held',
-      usedSplitPayment: false,
-      paystackRef: reference,
-      paystackAmount: paidKobo,
-      cardFeeKobo,
-      paidAt: new Date(),
-      verifiedAt: new Date(),
-      verifiedViaWebhook: true,
-      customerEmail: verified.data.customer?.email || null,
-      updatedAt: new Date(),
-    });
-
-    // ── Gas Points deduction (atomic, exactly once) ────────────────────
-    const pointsRedeemed = Math.max(0, Math.floor(Number(order.pointsRedeemed) || 0));
-    if (pointsRedeemed > 0 && !order.pointsDeducted && order.buyerId) {
-      const buyerRef = adminDb.collection('users').doc(order.buyerId);
-      const txLogRef = adminDb.collection('pointsTransactions').doc();
-      try {
-        await adminDb.runTransaction(async (tx) => {
-          const [oSnap, uSnap] = await Promise.all([tx.get(orderRef), tx.get(buyerRef)]);
-          if (oSnap.data()?.pointsDeducted) return;
-          const balance = Math.max(0, Math.floor(Number(uSnap.data()?.gasPoints) || 0));
-          const deduct = Math.min(pointsRedeemed, balance);
-          tx.set(buyerRef, { gasPoints: balance - deduct }, { merge: true });
-          tx.update(orderRef, { pointsDeducted: true, pointsDeductedCount: deduct });
-          tx.set(txLogRef, {
-            uid: order.buyerId,
-            type: 'spend',
-            points: deduct,
-            reason: 'order_discount',
-            orderId: resolvedOrderId,
-            createdAt: new Date(),
-          });
-        });
-      } catch (pointsErr) {
-        // Payment is already confirmed — never fail the order over points.
-        console.error('Points deduction failed (payment still valid):', pointsErr);
-      }
-    }
-
-    // ── GasBack: every paid order earns GP (2% back, max 500 GP/order) ──
+    // GasBack is independently idempotent. Redemption was consumed atomically
+    // with the paid status by settleVerifiedPayment.
     if (!order.pointsEarned && order.buyerId && expectedNaira > 0) {
-      const earnRef = adminDb.collection('users').doc(order.buyerId);
-      const earnLogRef = adminDb.collection('pointsTransactions').doc();
-      try {
-        await adminDb.runTransaction(async (tx) => {
-          const oSnap = await tx.get(orderRef);
-          if (oSnap.data()?.pointsEarned) return;
-          const earn = Math.min(500, Math.floor(expectedNaira * 0.02));
-          tx.update(orderRef, { pointsEarned: true, pointsEarnedCount: earn });
-          if (earn <= 0) return;
-          const uSnap = await tx.get(earnRef);
-          const bal = Math.max(0, Math.floor(Number(uSnap.data()?.gasPoints) || 0));
-          tx.set(earnRef, { gasPoints: bal + earn }, { merge: true });
-          tx.set(earnLogRef, {
-            uid: order.buyerId,
-            type: 'earn',
-            points: earn,
-            reason: 'order_cashback',
-            orderId: resolvedOrderId,
-            createdAt: new Date(),
-          });
-        });
-      } catch (earnErr) {
-        // Payment is already confirmed — never fail the order over points.
-        console.error('GasBack failed (payment still valid):', earnErr);
-      }
+      const buyerRef = adminDb.collection('users').doc(order.buyerId);
+      await adminDb.runTransaction(async (tx) => {
+        const currentOrder = await tx.get(orderRef);
+        if (currentOrder.data()?.pointsEarned) return;
+        const earn = Math.min(500, Math.floor(expectedNaira * 0.02));
+        const buyer = await tx.get(buyerRef);
+        const balance = Math.max(0, Math.floor(Number(buyer.data()?.gasPoints) || 0));
+        tx.update(orderRef, { pointsEarned: true, pointsEarnedCount: earn });
+        if (earn > 0) {
+          tx.set(buyerRef, { gasPoints: balance + earn }, { merge: true });
+          tx.set(adminDb.collection('pointsTransactions').doc('earn_' + resolvedOrderId), {
+            uid: order.buyerId, type: 'earn', points: earn,
+            reason: 'order_cashback', orderId: resolvedOrderId, createdAt: new Date(),
+          }, { merge: true });
+        }
+      });
     }
 
     await notifyPaidEscrow(resolvedOrderId);
