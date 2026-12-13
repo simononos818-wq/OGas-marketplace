@@ -115,14 +115,14 @@ export async function releaseGasPointsReservation(
     const order = orderSnap.data() || {};
     if (expectedReference && order.paystackRef !== expectedReference) return false;
     if (order.paymentStatus === 'paid' || order.status === 'paid') return false;
-    if (order.pointsReservationStatus !== 'reserved') return false;
+    if (order.pointsReservationStatus !== 'reserved' && order.pointsReservationStatus !== 'none') return false;
 
     const buyerId = String(order.buyerId || order.userId || order.buyerUid || '');
     const points = whole(order.pointsReserved ?? order.pointsRedeemed);
     const userRef = buyerId ? db.collection('users').doc(buyerId) : null;
     const userSnap = userRef ? await tx.get(userRef) : null;
     const reserved = whole(userSnap?.data()?.gasPointsReserved);
-    if (userRef && points > 0) {
+    if (order.pointsReservationStatus === 'reserved' && userRef && points > 0) {
       tx.set(userRef, { gasPointsReserved: Math.max(0, reserved - points) }, { merge: true });
     }
     tx.update(orderRef, {
