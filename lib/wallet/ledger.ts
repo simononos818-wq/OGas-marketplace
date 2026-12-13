@@ -60,8 +60,8 @@ export async function postWalletJournal(
     else throw new Error('Invalid posting side');
 
     if (posting.walletAccountId) {
-      if (!isWalletBucket(posting.walletBucket)) {
-        throw new Error('Wallet postings require a valid walletBucket');
+      if (!isWalletBucket(posting.walletBucket) || (posting.expectedAccountType !== 'customer' && posting.expectedAccountType !== 'seller')) {
+        throw new Error('Wallet postings require a valid walletBucket and expectedAccountType');
       }
       const key = `${posting.walletAccountId}:${posting.walletBucket}`;
       const current = bucketDeltas.get(key) || {
