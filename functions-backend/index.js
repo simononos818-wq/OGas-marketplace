@@ -354,7 +354,7 @@ const FIRST_ORDER_CREDIT = 300;
 const EXPIRY_MINUTES = 30;
 
 async function settlePaidOrder(db, orderRef, order, orderId, reference, paidKobo) {
-  const expectedNaira = Number(order.chargedAmount ?? order.totalAmount ?? order.total ?? 0);
+  const expectedNaira = Number(order.chargedAmount ?? order.totalAmount ?? order.total ?? order.totalPrice ?? 0);
   const expectedKobo = Math.round(expectedNaira * 100);
   if (!reference || order.paystackRef !== reference || !(expectedKobo > 0) || Number(paidKobo) !== expectedKobo) {
     console.error('recon payment reference/amount mismatch:', orderId);
@@ -532,7 +532,7 @@ exports.reconcilePayments = onSchedule('every 30 minutes', async () => {
       }
       if (ps === 'success') {
         const paidKobo = Number(v.data.amount);
-        const expected = Math.round(Number(o.chargedAmount ?? o.totalAmount ?? o.total ?? 0) * 100);
+        const expected = Math.round(Number(o.chargedAmount ?? o.totalAmount ?? o.total ?? o.totalPrice ?? 0) * 100);
         if (!(expected > 0) || paidKobo !== expected) {
           console.error('recon exact amount mismatch', d.id); continue;
         }
