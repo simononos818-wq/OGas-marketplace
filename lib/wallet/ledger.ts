@@ -18,7 +18,7 @@ function stableSerialize(value: unknown): string {
 }
 
 function isWalletBucket(value: unknown): value is WalletBucket {
-  return value === 'available' || value === 'reserved';
+  return value === 'available' || value === 'pending' || value === 'reserved';
 }
 
 /**
