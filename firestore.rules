@@ -129,6 +129,33 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // OGas dual wallet: owners can read their own safe account summary only.
+    // All account, journal, posting, event and withdrawal writes are Admin SDK only.
+    match /walletAccounts/{accountId} {
+      allow get, list: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    // Journal headers are the customer/seller transaction history projection.
+    // Internal double-entry postings are never exposed to client SDKs.
+    match /walletJournals/{journalId} {
+      allow get, list: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create, update, delete: if false;
+
+      match /postings/{postingId} {
+        allow read, write: if false;
+      }
+    }
+
+    match /walletEvents/{eventKey} {
+      allow read, write: if false;
+    }
+
+    match /walletWithdrawals/{withdrawalId} {
+      allow get, list: if signedIn() && resource.data.sellerUid == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
     // Default deny for every collection not explicitly listed above.
   }
 }
