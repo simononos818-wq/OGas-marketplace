@@ -490,11 +490,15 @@ exports.reconcilePayments = onSchedule('every 30 minutes', async () => {
         { headers: { Authorization: 'Bearer ' + PAYSTACK_SECRET } });
       const v = await r.json();
       const ps = v.data?.status;
+      if (v.data?.reference !== o.paystackRef ||
+          String(v.data?.metadata?.orderId || '') !== d.id) {
+        console.error('recon reference/metadata mismatch', d.id); continue;
+      }
       if (ps === 'success') {
         const paidKobo = Number(v.data.amount);
         const expected = Math.round(Number(o.chargedAmount ?? o.totalAmount ?? o.total ?? 0) * 100);
-        if (expected > 0 && Math.abs(paidKobo - expected) > 100) {
-          console.error('recon amount mismatch', d.id); continue;
+        if (!(expected > 0) || paidKobo !== expected) {
+          console.error('recon exact amount mismatch', d.id); continue;
         }
         await settlePaidOrder(db, d.ref, o, d.id, o.paystackRef, paidKobo);
         if (o.buyerPhone) await sendSMS(o.buyerPhone, 'OGas: your payment don confirm. Your order is now active.');
