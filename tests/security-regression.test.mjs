@@ -106,3 +106,35 @@ test('customer receipt page loads only through the public receipt API', () => {
   assert.match(receiptPage, /cache: 'no-store'/);
   assert.doesNotMatch(receiptPage, /from ['"]firebase\/firestore['"]/);
 });
+
+
+const walletLedger = readFileSync(new URL('../lib/wallet/ledger.ts', import.meta.url), 'utf8');
+const walletMoney = readFileSync(new URL('../lib/wallet/money.ts', import.meta.url), 'utf8');
+const walletTypes = readFileSync(new URL('../lib/wallet/types.ts', import.meta.url), 'utf8');
+
+test('wallet collections are owner-readable and client-write-denied', () => {
+  assert.match(rules, /match \/walletAccounts\/{accountId}/);
+  assert.match(rules, /match \/walletJournals\/{journalId}/);
+  assert.match(rules, /match \/walletEvents\/{eventKey}/);
+  assert.match(rules, /match \/walletWithdrawals\/{withdrawalId}/);
+  assert.match(rules, /allow create, update, delete: if false;/);
+  assert.match(rules, /allow read, write: if false;/);
+});
+
+test('wallet ledger enforces balanced integer-kobo postings and transaction idempotency', () => {
+  assert.match(walletLedger, /debits !== credits \|\| debits !== input\.amountKobo/);
+  assert.match(walletLedger, /stableId\(input\.idempotencyKey\)/);
+  assert.match(walletLedger, /Idempotency key conflict/);
+  assert.match(walletLedger, /adminDb\.runTransaction/);
+  assert.match(walletLedger, /tx\.create\(journalRef/);
+  assert.match(walletLedger, /Insufficient wallet balance/);
+  assert.match(walletLedger, /Wallet account owner mismatch/);
+  assert.match(walletMoney, /Number\.isSafeInteger/);
+  assert.match(walletTypes, /'customer' \| 'seller'/);
+});
+
+test('buyer and seller wallets are separate account types and balance buckets', () => {
+  assert.match(walletTypes, /WalletAccountType = 'customer' \| 'seller'/);
+  assert.match(walletTypes, /WalletBucket = 'available' \| 'reserved'/);
+  assert.match(walletLedger, /account\.accountType !== item\.expectedType/);
+});
