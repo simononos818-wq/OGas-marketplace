@@ -8,6 +8,15 @@ function stableId(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex');
 }
 
+function stableSerialize(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableSerialize).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${stableSerialize(record[key])}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
 function isWalletBucket(value: unknown): value is WalletBucket {
   return value === 'available' || value === 'reserved';
 }
@@ -79,6 +88,17 @@ export async function postWalletJournal(
   }
 
   const journalId = stableId(input.idempotencyKey);
+  const requestFingerprint = stableId(stableSerialize({
+    eventType: input.eventType,
+    source: input.source,
+    sourceReference: input.sourceReference,
+    amountKobo: input.amountKobo,
+    currency: input.currency || 'NGN',
+    ownerUid: input.ownerUid || null,
+    orderId: input.orderId || null,
+    metadata: input.metadata || {},
+    postings: input.postings,
+  }));
   const journalRef = adminDb.collection('walletJournals').doc(journalId);
   const accountIds = [...new Set([...bucketDeltas.values()].map((item) => item.accountId))];
   const accountRefs = accountIds.map((id) => adminDb.collection('walletAccounts').doc(id));
@@ -88,10 +108,7 @@ export async function postWalletJournal(
     if (existingJournal.exists) {
       const existing = existingJournal.data() || {};
       if (
-        existing.eventType !== input.eventType ||
-        existing.sourceReference !== input.sourceReference ||
-        existing.amountKobo !== input.amountKobo ||
-        (existing.ownerUid || null) !== (input.ownerUid || null)
+        existing.requestFingerprint !== requestFingerprint
       ) {
         throw new Error('Idempotency key conflict: key was already used for a different journal');
       }
@@ -130,6 +147,7 @@ export async function postWalletJournal(
     const now = FieldValue.serverTimestamp();
     tx.create(journalRef, {
       idempotencyKeyHash: journalId,
+      requestFingerprint,
       eventType: input.eventType,
       source: input.source,
       sourceReference: input.sourceReference,
