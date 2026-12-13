@@ -14,9 +14,10 @@ const MIN_CHARGE_NAIRA = 100;
 export async function POST(req: NextRequest) {
   let reservationReference = '';
   let reservationOrderId = '';
+  let paystackRequestStarted = false;
   try {
     const body = await req.json();
-    const { orderId, email, name, sellerId } = body;
+    const { orderId, email, name } = body;
     const user = await requireUser(req);
     if (!user) return NextResponse.json({ success: false, message: 'Sign in required' }, { status: 401 });
     if (typeof orderId !== 'string' || !orderId.trim()) {
@@ -91,7 +92,7 @@ export async function POST(req: NextRequest) {
       metadata: {
         orderId,
         buyerName: name || order.buyerName || '',
-        sellerId: sellerId || order.sellerId || '',
+        sellerId: order.sellerId || '',
         ogasCommissionPercent: commissionPercent,
         ogasCommissionKobo: commissionInKobo,
         pointsRedeemed: reservation.pointsApplied,
@@ -101,6 +102,7 @@ export async function POST(req: NextRequest) {
       callback_url: `${process.env.NEXT_PUBLIC_APP_URL || 'https://www.ogaslpgmarketplace.com'}/orders?ref=${orderId}&status=paid`,
     };
 
+    paystackRequestStarted = true;
     const res = await fetch('https://api.paystack.co/transaction/initialize', {
       method: 'POST',
       headers: { Authorization: `Bearer ${secretKey}`, 'Content-Type': 'application/json' },
@@ -132,6 +134,10 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     // A network/timeout error after sending the initialize request is ambiguous:
     // keep the reservation until reconciliation checks this exact reference.
+    if (reservationReference && reservationOrderId && !paystackRequestStarted) {
+      try { await releaseGasPointsReservation(adminDb, reservationOrderId, reservationReference, 'checkout_failed_before_paystack'); }
+      catch (releaseError) { console.error('Checkout reservation release failed:', releaseError); }
+    }
     console.error('Checkout error:', error);
     return NextResponse.json({ success: false, message: 'Could not confirm payment initialization. Refresh your order before retrying.' }, { status: 500 });
   }
