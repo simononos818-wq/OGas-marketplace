@@ -1,7 +1,7 @@
 import type { Firestore } from 'firebase-admin/firestore';
 
 type ReservationResult =
-  | { ok: true; pointsApplied: number }
+  | { ok: true; pointsApplied: number; chargedAmount: number }
   | { ok: false; reason: string };
 
 const whole = (value: unknown) => Math.max(0, Math.floor(Number(value) || 0));
@@ -18,7 +18,6 @@ export async function reserveGasPointsForCheckout(
     requestedPoints: number;
     expectedNaira: number;
     reference: string;
-    chargedAmount: number;
     commissionPercent: number;
     expiresAt: Date;
   },
@@ -49,9 +48,6 @@ export async function reserveGasPointsForCheckout(
     const applied = Math.min(requested, available, byShare, byMinimumCharge);
     const charged = args.expectedNaira - applied;
     if (Math.round(charged * 100) < 10000) return { ok: false, reason: 'below_paystack_minimum' };
-    if (Math.round(charged * 100) !== Math.round(args.chargedAmount * 100)) {
-      return { ok: false, reason: 'amount_changed' };
-    }
 
     if (applied > 0) {
       tx.set(userRef, { gasPointsReserved: alreadyReserved + applied }, { merge: true });
@@ -71,7 +67,7 @@ export async function reserveGasPointsForCheckout(
       checkoutStartedAt: new Date(),
       updatedAt: new Date(),
     });
-    return { ok: true, pointsApplied: applied };
+    return { ok: true, pointsApplied: applied, chargedAmount: charged };
   });
 }
 
