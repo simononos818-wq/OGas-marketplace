@@ -320,46 +320,86 @@ const FIRST_ORDER_CREDIT = 300;
 const EXPIRY_MINUTES = 30;
 
 async function settlePaidOrder(db, orderRef, order, orderId, reference, paidKobo) {
-  await orderRef.update({
-    status: 'paid', paymentStatus: 'paid', escrowStatus: 'held',
-    paystackRef: reference, paystackAmount: paidKobo,
-    paidAt: new Date(), verifiedAt: new Date(), verifiedViaReconciliation: true,
-    updatedAt: new Date(),
-  });
-  const pointsRedeemed = Math.max(0, Math.floor(Number(order.pointsRedeemed) || 0));
-  if (pointsRedeemed > 0 && !order.pointsDeducted && order.buyerId) {
-    const buyerRef = db.collection('users').doc(order.buyerId);
-    const logRef = db.collection('pointsTransactions').doc();
-    try {
-      await db.runTransaction(async (tx) => {
-        const [o, u] = await Promise.all([tx.get(orderRef), tx.get(buyerRef)]);
-        if (o.data()?.pointsDeducted) return;
-        const bal = Math.max(0, Math.floor(Number(u.data()?.gasPoints) || 0));
-        const deduct = Math.min(pointsRedeemed, bal);
-        tx.set(buyerRef, { gasPoints: bal - deduct }, { merge: true });
-        tx.update(orderRef, { pointsDeducted: true, pointsDeductedCount: deduct });
-        tx.set(logRef, { uid: order.buyerId, type: 'spend', points: deduct, reason: 'order_discount', orderId, createdAt: new Date() });
-      });
-    } catch (e) { console.error('recon points deduction failed:', e.message); }
-  }
   const expectedNaira = Number(order.chargedAmount ?? order.totalAmount ?? order.total ?? 0);
-  if (!order.pointsEarned && order.buyerId && expectedNaira > 0) {
-    const buyerRef = db.collection('users').doc(order.buyerId);
-    const logRef = db.collection('pointsTransactions').doc();
-    try {
+  const expectedKobo = Math.round(expectedNaira * 100);
+  if (!reference || order.paystackRef !== reference || !(expectedKobo > 0) || Number(paidKobo) !== expectedKobo) {
+    console.error('recon payment reference/amount mismatch:', orderId);
+    return { status: 'mismatch' };
+  }
+
+  const result = await db.runTransaction(async (tx) => {
+    const latest = await tx.get(orderRef);
+    if (!latest.exists) return { status: 'missing' };
+    const current = latest.data() || {};
+    if (current.paymentStatus === 'paid' || current.status === 'paid') return { status: 'already_paid' };
+    if (current.paystackRef !== reference) return { status: 'reference_mismatch' };
+
+    const points = Math.max(0, Math.floor(Number(current.pointsReserved ?? current.pointsRedeemed) || 0));
+    const buyerId = String(current.buyerId || '');
+    const userRef = buyerId ? db.collection('users').doc(buyerId) : null;
+    const userSnap = userRef ? await tx.get(userRef) : null;
+    const balance = Math.max(0, Math.floor(Number(userSnap?.data()?.gasPoints) || 0));
+    const reservedTotal = Math.max(0, Math.floor(Number(userSnap?.data()?.gasPointsReserved) || 0));
+    const reservationState = current.pointsReservationStatus;
+    let needsReview = false;
+
+    if (points > 0 && userRef) {
+      if (reservationState === 'reserved') {
+        if (balance < points || reservedTotal < points) needsReview = true;
+        else tx.set(userRef, { gasPoints: balance - points, gasPointsReserved: reservedTotal - points }, { merge: true });
+      } else if (reservationState === 'consumed' || current.pointsDeducted === true) {
+        // Idempotent replay: redemption already settled.
+      } else if (balance < points) {
+        needsReview = true;
+      } else {
+        // Legacy order without aggregate reservation: debit only the full amount.
+        tx.set(userRef, { gasPoints: balance - points }, { merge: true });
+      }
+    }
+
+    if (points > 0 && userRef && !needsReview &&
+        reservationState !== 'consumed' && current.pointsDeducted !== true) {
+      tx.set(db.collection('pointsTransactions').doc('spend_' + orderId), {
+        uid: buyerId, type: 'spend', points, reason: 'order_discount',
+        orderId, createdAt: new Date(),
+      }, { merge: true });
+    }
+
+    tx.update(orderRef, {
+      status: 'paid', paymentStatus: 'paid', escrowStatus: 'held',
+      paystackRef: reference, paystackAmount: Number(paidKobo),
+      paidAt: current.paidAt || new Date(), verifiedAt: new Date(),
+      verifiedViaReconciliation: true,
+      pointsDeducted: points === 0 || (!!userRef && !needsReview),
+      pointsDeductedCount: needsReview ? 0 : points,
+      pointsReservationStatus: needsReview ? 'review' : (points > 0 ? 'consumed' : 'none'),
+      pointsSettlementStatus: needsReview ? 'needs_review' : 'settled',
+      updatedAt: new Date(),
+    });
+    return { status: needsReview ? 'points_review' : 'settled' };
+  });
+
+  if (result.status === 'settled' || result.status === 'points_review') {
+    const buyerId = order.buyerId;
+    if (buyerId && expectedNaira > 0) {
+      const buyerRef = db.collection('users').doc(buyerId);
       await db.runTransaction(async (tx) => {
-        const o = await tx.get(orderRef);
-        if (o.data()?.pointsEarned) return;
+        const [latest, buyer] = await Promise.all([tx.get(orderRef), tx.get(buyerRef)]);
+        if (latest.data()?.pointsEarned) return;
         const earn = Math.min(500, Math.floor(expectedNaira * 0.02));
         tx.update(orderRef, { pointsEarned: true, pointsEarnedCount: earn });
-        if (earn <= 0) return;
-        const u = await tx.get(buyerRef);
-        const bal = Math.max(0, Math.floor(Number(u.data()?.gasPoints) || 0));
-        tx.set(buyerRef, { gasPoints: bal + earn }, { merge: true });
-        tx.set(logRef, { uid: order.buyerId, type: 'earn', points: earn, reason: 'order_cashback', orderId, createdAt: new Date() });
+        if (earn > 0) {
+          const bal = Math.max(0, Math.floor(Number(buyer.data()?.gasPoints) || 0));
+          tx.set(buyerRef, { gasPoints: bal + earn }, { merge: true });
+          tx.set(db.collection('pointsTransactions').doc('earn_' + orderId), {
+            uid: buyerId, type: 'earn', points: earn, reason: 'order_cashback',
+            orderId, createdAt: new Date(),
+          }, { merge: true });
+        }
       });
-    } catch (e) { console.error('recon GasBack failed:', e.message); }
+    }
   }
+  return result;
 }
 
 // A) Expire unpaid ONLINE orders (checkout started, never completed).
