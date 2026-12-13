@@ -126,7 +126,7 @@ test('Gas Points reservation is atomic and uses a server-side reserved balance',
 test('Gas Points redemption is exact and never partially deducted', () => {
   assert.match(gasPointsSettlement, /balance < reservedPoints/);
   assert.match(gasPointsSettlement, /pointsDeductedCount: pointsReview \? 0 : reservedPoints/);
-  assert.match(gasPointsSettlement, /pointsReservationStatus: pointsReview \? 'review' : 'consumed'/);
+  assert.match(gasPointsSettlement, /pointsReservationStatus: pointsReview \\? 'review' : \\(reservedPoints > 0 \\? 'consumed'/);
   assert.doesNotMatch(gasPointsSettlement, /Math\.min\(reservedPoints, balance\)/);
 });
 
@@ -141,7 +141,7 @@ test('all Paystack settlement paths bind the stored reference and exact amount',
 
 test('failed checkout expiry releases reserved points only after Paystack verification', () => {
   assert.match(expiryRoute, /api\.paystack\.co\/transaction\/verify/);
-  assert.match(expiryRoute, /transaction\.status !== 'abandoned' && verified\.data\.status !== 'failed'/);
+  assert.match(expiryRoute, /verified\\.data\\.status !== 'abandoned' && verified\\.data\\.status !== 'failed'/);
   assert.match(expiryRoute, /gasPointsReserved/);
   assert.match(backendFunctions, /pointsReservationReleaseReason/);
 });
