@@ -5,12 +5,12 @@ import { notifyPaidEscrow } from '../../../lib/escrow';
 import { postSystemMessage } from '../../../lib/chat-server';
 
 async function findPaystackReference(secret: string, orderId?: string, reference?: string) {
-  if (reference) return String(reference);
   if (!orderId) return '';
 
   const orderSnap = await adminDb.collection('orders').doc(orderId).get();
   const stored = orderSnap.data()?.paystackRef as string | undefined;
-  if (stored) return stored;
+  if (stored) return reference && reference !== stored ? '' : stored;
+  if (reference) return String(reference);
 
   const res = await fetch('https://api.paystack.co/transaction?perPage=50', {
     headers: { Authorization: `Bearer ${secret}` },
@@ -92,18 +92,24 @@ export async function POST(req: NextRequest) {
     }
 
     const metaOrderId = data.data?.metadata?.orderId;
-    if (metaOrderId && metaOrderId !== resolvedOrderId) {
-      return NextResponse.json({ success: false, message: 'Payment does not match this order' }, { status: 400 });
+    const verifiedReference = String(data.data?.reference || '');
+    const storedReference = String(order.paystackRef || '');
+    if (
+      verifiedReference !== reference ||
+      (storedReference && storedReference !== reference) ||
+      metaOrderId !== resolvedOrderId
+    ) {
+      return NextResponse.json({ success: false, message: 'Payment reference does not match this order' }, { status: 400 });
     }
 
-    // If Gas Points were applied at checkout, the expected amount is the
-    // reduced chargedAmount, not the full order total.
+    // Paystack is initialized for the exact reduced amount. OGas absorbs
+    // gateway fees, so the verified charge must match exactly.
     const paidKobo = Number(data.data.amount);
     const expectedNaira = Number(
       order.chargedAmount ?? order.totalAmount ?? order.total ?? order.totalPrice ?? 0,
     );
     const expectedKobo = Math.round(expectedNaira * 100);
-    if (expectedKobo > 0 && Math.abs(paidKobo - expectedKobo) > 100) {
+    if (!(expectedNaira > 0) || !Number.isSafeInteger(paidKobo) || paidKobo !== expectedKobo) {
       return NextResponse.json({
         success: false,
         message: 'Paid amount does not match order total',
