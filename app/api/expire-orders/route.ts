@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
     if (!secret) return NextResponse.json({ success: false, message: 'Payment not configured' }, { status: 500 });
     const body = await req.json().catch(() => ({}));
     const orderIds: string[] = Array.isArray(body.orderIds)
-      ? [...new Set(body.orderIds.filter((id: unknown) => typeof id === 'string' && id.length > 0).slice(0, 50))]
+      ? [...new Set(body.orderIds.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0).slice(0, 50))]
       : [];
     let expiredCount = 0;
     let settledCount = 0;
