@@ -379,7 +379,7 @@ async function settlePaidOrder(db, orderRef, order, orderId, reference, paidKobo
     if (points > 0 && current.pointsDeducted === true) {
       if (Number(current.pointsDeductedCount || 0) !== points) needsReview = true;
       // A previously recorded full debit is already settled; a mismatch is for review.
-    } else if (points > 0 && reservationState === 'consumed') {
+    } else if (points > 0 && (reservationState === 'consumed' || reservationState === 'review')) {
       needsReview = true;
     } else if (points > 0 && userRef) {
       if (reservationState === 'reserved') {
