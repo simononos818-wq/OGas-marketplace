@@ -12,7 +12,7 @@ const orderStatus = readFileSync(new URL('../app/api/order-status/route.ts', imp
 test('client cannot grant itself admin privileges', () => {
   assert.match(rules, /request\.auth\.token\.get\('admin', false\) == true/);
   assert.match(rules, /hasProtectedUserFields/);
-  assert.match(rules, /hasAny\(\['role', 'admin', 'isAdmin', 'permissions'/);
+  assert.match(rules, /request\.resource\.data\.get\('role', 'buyer'\) in \['buyer', 'seller'\]/);\n  assert.match(rules, /hasAny\(\['role', 'admin', 'isAdmin', 'permissions'/);
 });
 
 test('orders and chat are participant-scoped and server-write-only', () => {
