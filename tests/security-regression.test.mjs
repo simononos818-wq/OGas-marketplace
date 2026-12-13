@@ -210,6 +210,7 @@ test('wallet ledger enforces balanced integer-kobo postings and transaction idem
   assert.match(walletLedger, /debits !== credits \|\| debits !== input\.amountKobo/);
   assert.match(walletLedger, /stableId\(input\.idempotencyKey\)/);
   assert.match(walletLedger, /Idempotency key conflict/);
+  assert.match(walletLedger, /requestFingerprint/);
   assert.match(walletLedger, /adminDb\.runTransaction/);
   assert.match(walletLedger, /tx\.create\(journalRef/);
   assert.match(walletLedger, /Insufficient wallet balance/);
