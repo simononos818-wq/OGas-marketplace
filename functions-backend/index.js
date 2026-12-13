@@ -375,8 +375,10 @@ async function settlePaidOrder(db, orderRef, order, orderId, reference, paidKobo
     const balance = Math.max(0, Math.floor(Number(userSnap?.data()?.gasPoints) || 0));
     const reservedTotal = Math.max(0, Math.floor(Number(userSnap?.data()?.gasPointsReserved) || 0));
     const reservationState = current.pointsReservationStatus;
-    let needsReview = false;
+    let needsReview = points > 0 && !userRef;
 
+    if (points > 0 && current.pointsDeducted === true &&
+        Number(current.pointsDeductedCount || 0) !== points) needsReview = true;
     if (points > 0 && userRef) {
       if (reservationState === 'reserved') {
         if (balance < points || reservedTotal < points) needsReview = true;
@@ -538,9 +540,33 @@ exports.reconcilePayments = onSchedule('every 30 minutes', async () => {
         if (o.buyerPhone) await sendSMS(o.buyerPhone, 'OGas: your payment don confirm. Your order is now active.');
         console.log('recon settled paid:', d.id);
       } else if (ps === 'abandoned' || ps === 'failed') {
-        await d.ref.update({ status: 'cancelled', paymentStatus: ps,
-          cancelledAt: new Date(), expiredReason: 'paystack_' + ps, updatedAt: new Date() });
-        console.log('recon cancelled ' + ps + ':', d.id);
+        await db.runTransaction(async (tx) => {
+          const latest = await tx.get(d.ref);
+          if (!latest.exists) return;
+          const current = latest.data() || {};
+          if (current.paymentStatus !== 'pending' || current.paystackRef !== o.paystackRef) return;
+          const points = Math.max(0, Math.floor(Number(current.pointsReserved ?? current.pointsRedeemed) || 0));
+          const buyerId = String(current.buyerId || '');
+          const userRef = buyerId ? db.collection('users').doc(buyerId) : null;
+          const userSnap = userRef ? await tx.get(userRef) : null;
+          if (current.pointsReservationStatus === 'reserved' && userRef && points > 0) {
+            const reserved = Math.max(0, Math.floor(Number(userSnap.data()?.gasPointsReserved) || 0));
+            tx.set(userRef, { gasPointsReserved: Math.max(0, reserved - points) }, { merge: true });
+          }
+          tx.update(d.ref, {
+            status: 'expired',
+            paymentStatus: 'expired',
+            escrowStatus: 'expired',
+            pointsReservationStatus: current.pointsReservationStatus === 'reserved' || current.pointsReservationStatus === 'none' ? 'released' : current.pointsReservationStatus,
+            pointsReserved: 0,
+            pointsReservationReleasedAt: new Date(),
+            pointsReservationReleaseReason: 'paystack_' + ps,
+            cancelledAt: new Date(),
+            expiredReason: 'paystack_' + ps,
+            updatedAt: new Date(),
+          });
+        });
+        console.log('recon expired and released reservation ' + ps + ':', d.id);
       }
     } catch (e) { console.error('recon error', d.id, e.message); }
   }
