@@ -44,7 +44,7 @@ Suggested collections:
 - status: active | frozen | closed
 - createdAt / updatedAt
 
-Use deterministic IDs, e.g. {uid}_customer and {uid}_seller. This permits one person to hold both roles without commingling balances.
+Use deterministic opaque IDs derived from SHA-256 of the UID and account type (for example, customer_{hash} and seller_{hash}). This permits one person to hold both roles without exposing the raw UID in document paths or commingling balances.
 
 ### walletJournals/{journalId}
 - idempotencyKey (unique logical event key)
