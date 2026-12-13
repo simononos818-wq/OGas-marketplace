@@ -405,22 +405,73 @@ async function settlePaidOrder(db, orderRef, order, orderId, reference, paidKobo
 // A) Expire unpaid ONLINE orders (checkout started, never completed).
 //    Cash orders (pending_cash / paymentMethod cash / no paystackRef) are NEVER touched.
 exports.expireUnpaidOrders = onSchedule('every 10 minutes', async () => {
+  if (!PAYSTACK_SECRET) return;
   const db = admin.firestore();
-  const cutoff = Date.now() - EXPIRY_MINUTES * 60 * 1000;
+  const now = Date.now();
   const snap = await db.collection('orders').where('paymentStatus', '==', 'pending').get();
-  const batch = db.batch();
-  let n = 0;
-  snap.forEach((d) => {
-    const o = d.data();
-    if (!o.paystackRef) return;
-    if (o.paymentMethod === 'cash' || o.status === 'pending_cash') return;
-    const ts = o.updatedAt?.toMillis ? o.updatedAt.toMillis() : new Date(o.updatedAt || 0).getTime();
-    if (ts >= cutoff) return;
-    batch.update(d.ref, { status: 'cancelled', paymentStatus: 'expired',
-      cancelledAt: new Date(), expiredReason: 'payment_timeout', updatedAt: new Date() });
-    n++;
-  });
-  if (n) { await batch.commit(); console.log('expired unpaid orders:', n); }
+
+  for (const d of snap.docs) {
+    const order = d.data();
+    const reference = String(order.paystackRef || '');
+    if (!reference || order.paymentMethod === 'cash' || order.status === 'pending_cash') continue;
+    const expiryMs = order.expiresAt?.toMillis
+      ? order.expiresAt.toMillis()
+      : (order.expiresAt ? new Date(order.expiresAt).getTime() : 0);
+    const updatedMs = order.updatedAt?.toMillis
+      ? order.updatedAt.toMillis()
+      : new Date(order.updatedAt || 0).getTime();
+    const stale = expiryMs ? expiryMs < now : updatedMs < now - EXPIRY_MINUTES * 60 * 1000;
+    if (!stale) continue;
+
+    try {
+      // Never release points based only on a local timer. Ask Paystack first:
+      // a successful charge must be settled even if its webhook was delayed.
+      const response = await fetch('https://api.paystack.co/transaction/verify/' + encodeURIComponent(reference), {
+        headers: { Authorization: 'Bearer ' + PAYSTACK_SECRET },
+      });
+      const verified = await response.json();
+      if (!response.ok || !verified.status) continue;
+      const transaction = verified.data || {};
+      if (transaction.reference !== reference ||
+          String(transaction.metadata?.orderId || '') !== d.id) continue;
+
+      if (transaction.status === 'success') {
+        await settlePaidOrder(db, d.ref, order, d.id, reference, Number(transaction.amount));
+        continue;
+      }
+      if (transaction.status !== 'abandoned' && transaction.status !== 'failed') continue;
+
+      await db.runTransaction(async (tx) => {
+        const latest = await tx.get(d.ref);
+        if (!latest.exists) return;
+        const current = latest.data() || {};
+        if (current.paymentStatus !== 'pending' || current.paystackRef !== reference) return;
+        const points = Math.max(0, Math.floor(Number(current.pointsReserved ?? current.pointsRedeemed) || 0));
+        const buyerId = String(current.buyerId || '');
+        const userRef = buyerId ? db.collection('users').doc(buyerId) : null;
+        const userSnap = userRef ? await tx.get(userRef) : null;
+        if (current.pointsReservationStatus === 'reserved' && userRef && points > 0) {
+          const reserved = Math.max(0, Math.floor(Number(userSnap.data()?.gasPointsReserved) || 0));
+          tx.set(userRef, { gasPointsReserved: Math.max(0, reserved - points) }, { merge: true });
+        }
+        tx.update(d.ref, {
+          status: 'expired',
+          paymentStatus: 'expired',
+          escrowStatus: 'expired',
+          pointsReservationStatus: current.pointsReservationStatus === 'reserved' ? 'released' : current.pointsReservationStatus,
+          pointsReserved: 0,
+          pointsReservationReleasedAt: new Date(),
+          pointsReservationReleaseReason: 'paystack_' + transaction.status,
+          cancelledAt: new Date(),
+          expiredReason: 'paystack_' + transaction.status,
+          updatedAt: new Date(),
+        });
+      });
+      console.log('expired confirmed failed Paystack checkout:', d.id, transaction.status);
+    } catch (e) {
+      console.error('expiry verification failed:', d.id, e.message);
+    }
+  }
 });
 
 // B) Reconcile: check every pending online order against Paystack reality.
