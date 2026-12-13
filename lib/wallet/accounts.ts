@@ -41,6 +41,7 @@ export async function ensureWalletAccount(
       accountType,
       currency: 'NGN',
       availableKobo: 0,
+      pendingKobo: 0,
       reservedKobo: 0,
       status: 'active',
       schemaVersion: 1,
