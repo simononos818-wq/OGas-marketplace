@@ -45,9 +45,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ received: true, skipped: 'not_success' });
     }
 
-    const resolvedOrderId = orderId || verified.data?.metadata?.orderId;
+    const verifiedReference = String(verified.data?.reference || '');
+    const verifiedOrderId = verified.data?.metadata?.orderId;
+    const resolvedOrderId = orderId || verifiedOrderId;
     if (!resolvedOrderId) {
       return NextResponse.json({ received: true, skipped: 'no_order' });
+    }
+    if (verifiedReference !== String(reference) || verifiedOrderId !== resolvedOrderId) {
+      console.error('webhook transaction binding mismatch', { reference, verifiedReference, orderId, verifiedOrderId });
+      return NextResponse.json({ received: true, skipped: 'reference_mismatch' });
     }
 
     const orderRef = adminDb.collection('orders').doc(resolvedOrderId);
@@ -56,6 +62,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ received: true, skipped: 'missing_order' });
     }
     const order = orderSnap.data()!;
+    if (order.paystackRef && order.paystackRef !== reference) {
+      console.error('webhook reference does not match stored order reference', { orderId: resolvedOrderId });
+      return NextResponse.json({ received: true, skipped: 'stored_reference_mismatch' });
+    }
     if (order.paymentStatus === 'paid' || order.status === 'paid') {
       return NextResponse.json({ received: true, message: 'Already processed' });
     }
@@ -68,10 +78,9 @@ export async function POST(req: NextRequest) {
       order.chargedAmount ?? order.totalAmount ?? order.total ?? order.totalPrice ?? 0,
     );
     const expectedKobo = Math.round(expectedNaira * 100);
-    const cardFeeKobo = Math.max(0, paidKobo - expectedKobo);
-    // Paystack may pass its card fee to the customer (charged = order total + fee).
-    // Accept expected total up to +₦2,500 fee cap; record the fee for clean accounting.
-    if (!(expectedNaira > 0) || paidKobo < expectedKobo - 100 || cardFeeKobo > 250000) {
+    const cardFeeKobo = 0;
+    // Checkout initializes the exact amount. OGas absorbs the gateway fee.
+    if (!(expectedNaira > 0) || !Number.isSafeInteger(Number(paidKobo)) || Number(paidKobo) !== expectedKobo) {
       console.error('webhook amount mismatch', { orderId: resolvedOrderId, paidKobo, expectedNaira });
       try {
         await adminDb.collection('webhookAlerts').add({
