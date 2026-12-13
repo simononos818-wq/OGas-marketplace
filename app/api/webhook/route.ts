@@ -88,6 +88,9 @@ export async function POST(req: NextRequest) {
     if (settlement.status === 'missing_order') {
       return NextResponse.json({ received: true, skipped: 'missing_order' });
     }
+    if (settlement.status === 'already_paid') {
+      return NextResponse.json({ received: true, message: 'Already processed' });
+    }
 
     // GasBack is independently idempotent. Redemption was consumed atomically
     // with the paid status by settleVerifiedPayment.
