@@ -189,6 +189,10 @@ export async function settleVerifiedPayment(
       needsDebit = false;
     } else if (points > 0 && reservationState === 'consumed') {
       needsDebit = false;
+      pointsReview = true;
+    } else if (points > 0 && reservationState === 'review') {
+      needsDebit = false;
+      pointsReview = true;
     } else if (points > 0 && reservationState === 'reserved') {
       if (balance < points || reservedAggregate < points) pointsReview = true;
     } else if (points > 0 && needsDebit && balance < points) {
