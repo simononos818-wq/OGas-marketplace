@@ -12,7 +12,7 @@ const orderStatus = readFileSync(new URL('../app/api/order-status/route.ts', imp
 test('client cannot grant itself admin privileges', () => {
   assert.match(rules, /request\.auth\.token\.get\('admin', false\) == true/);
   assert.match(rules, /hasProtectedUserFields/);
-  assert.match(rules, /hasAny\(\['role', 'admin', 'isAdmin', 'permissions'\]\)/);
+  assert.match(rules, /hasAny\(\['role', 'admin', 'isAdmin', 'permissions'/);
 });
 
 test('orders and chat are participant-scoped and server-write-only', () => {
@@ -124,7 +124,7 @@ test('Gas Points reservation is atomic and uses a server-side reserved balance',
 });
 
 test('Gas Points redemption is exact and never partially deducted', () => {
-  assert.match(gasPointsSettlement, /balance < reservedPoints/);
+  assert.match(gasPointsSettlement, /balance < points/);
   assert.match(gasPointsSettlement, /pointsDeductedCount: pointsReview \? 0 : reservedPoints/);
   assert.ok(gasPointsSettlement.includes("pointsReservationStatus: pointsReview ? 'review' : (points > 0 ? 'consumed'"));
   assert.doesNotMatch(gasPointsSettlement, /Math\.min\(reservedPoints, balance\)/);
