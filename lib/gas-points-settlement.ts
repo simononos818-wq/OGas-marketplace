@@ -126,6 +126,7 @@ export async function releaseGasPointsReservation(
       tx.set(userRef, { gasPointsReserved: Math.max(0, reserved - points) }, { merge: true });
     }
     tx.update(orderRef, {
+      paymentStatus: 'failed',
       pointsReservationStatus: 'released',
       pointsReserved: 0,
       pointsReservationReleasedAt: new Date(),
