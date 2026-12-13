@@ -242,72 +242,106 @@ exports.onReferralFirstOrder = onDocumentUpdated(
     if (!buyerId) return;
 
     const db = admin.firestore();
-    const buyerSnap = await db.collection('users').doc(buyerId).get();
-    const buyer = buyerSnap.data();
-    if (!buyer) return;
+    const orderId = event.params.orderId;
+    const buyerRef = db.collection('users').doc(buyerId);
+    const buyerSnap = await buyerRef.get();
+    const referrerId = buyerSnap.data()?.referredBy;
+    if (!referrerId || referrerId === buyerId) return;
 
-    const referrerId = buyer.referredBy;
-    if (!referrerId) return; // not a referral signup
-
-    // One referral pays exactly once
     const referralRef = db.collection('referrals').doc(referrerId + '_' + buyerId);
-    const snap = await referralRef.get();
-    if (snap.exists && snap.data() && snap.data().paid) return;
+    const sellerRef = db.collection('sellers').doc(referrerId);
+    // Stable ledger IDs make transaction retries safe as well as the claim.
+    const referrerPointsLog = db.collection('pointsTransactions').doc('referral_' + referrerId + '_' + buyerId);
+    const buyerPointsLog = db.collection('pointsTransactions').doc('referral_buyer_' + referrerId + '_' + buyerId);
+    const walletLog = db.collection('walletTransactions').doc('referral_' + referrerId + '_' + buyerId);
 
-    // Sellers earn cash; everyone else earns Gas Points
-    const referrerSellerSnap = await db.collection('sellers').doc(referrerId).get();
-    const referrerIsSeller = referrerSellerSnap.exists;
+    let paidAsSeller = false;
+    try {
+      const outcome = await db.runTransaction(async (tx) => {
+        const [claimSnap, sellerSnap] = await Promise.all([
+          tx.get(referralRef),
+          tx.get(sellerRef),
+        ]);
+        if (claimSnap.exists && claimSnap.data()?.paid === true) return false;
 
-    const batch = db.batch();
-    batch.set(referralRef, {
-      referrerId: referrerId, buyerId: buyerId, orderId: event.params.orderId,
-      amount: REFERRAL_GP, currency: referrerIsSeller ? 'NGN' : 'GP', paid: true,
-      paidAt: admin.firestore.FieldValue.serverTimestamp(),
-    }, { merge: true });
+        const referrerIsSeller = sellerSnap.exists;
+        paidAsSeller = referrerIsSeller;
 
-    if (referrerIsSeller) {
-      batch.set(db.collection('wallets').doc(referrerId), {
-        balance: admin.firestore.FieldValue.increment(REFERRAL_GP),
-        totalReferralBonus: admin.firestore.FieldValue.increment(REFERRAL_GP),
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-      }, { merge: true });
-      batch.set(db.collection('walletTransactions').doc(), {
-        userId: referrerId, type: 'referral_bonus', amount: REFERRAL_GP,
-        orderId: event.params.orderId, counterparty: buyerId,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        tx.set(referralRef, {
+          referrerId,
+          buyerId,
+          orderId,
+          amount: REFERRAL_GP,
+          currency: referrerIsSeller ? 'NGN' : 'GP',
+          paid: true,
+          paidAt: admin.firestore.FieldValue.serverTimestamp(),
+        }, { merge: true });
+
+        if (referrerIsSeller) {
+          tx.set(db.collection('wallets').doc(referrerId), {
+            balance: admin.firestore.FieldValue.increment(REFERRAL_GP),
+            totalReferralBonus: admin.firestore.FieldValue.increment(REFERRAL_GP),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          }, { merge: true });
+          tx.set(walletLog, {
+            userId: referrerId,
+            type: 'referral_bonus',
+            amount: REFERRAL_GP,
+            orderId,
+            counterparty: buyerId,
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+        } else {
+          tx.set(db.collection('users').doc(referrerId), {
+            gasPoints: admin.firestore.FieldValue.increment(REFERRAL_GP),
+          }, { merge: true });
+          tx.set(referrerPointsLog, {
+            uid: referrerId,
+            type: 'earn',
+            points: REFERRAL_GP,
+            reason: 'referral',
+            orderId,
+            counterparty: buyerId,
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+        }
+
+        tx.set(buyerRef, {
+          gasPoints: admin.firestore.FieldValue.increment(REFERRAL_GP),
+        }, { merge: true });
+        tx.set(buyerPointsLog, {
+          uid: buyerId,
+          type: 'earn',
+          points: REFERRAL_GP,
+          reason: 'referral_buyer',
+          orderId,
+          counterparty: referrerId,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        return true;
       });
-    } else {
-      batch.set(db.collection('users').doc(referrerId), {
-        gasPoints: admin.firestore.FieldValue.increment(REFERRAL_GP),
-      }, { merge: true });
-      batch.set(db.collection('pointsTransactions').doc(), {
-        uid: referrerId, type: 'earn', points: REFERRAL_GP,
-        reason: 'referral', orderId: event.params.orderId, counterparty: buyerId,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-      });
+
+      if (!outcome) return;
+    } catch (error) {
+      console.error('Referral transaction failed:', error);
+      throw error;
     }
-
-    // Buyer welcome bonus: 300 Gas Points
-    batch.set(db.collection('users').doc(buyerId), {
-      gasPoints: admin.firestore.FieldValue.increment(REFERRAL_GP),
-    }, { merge: true });
-    batch.set(db.collection('pointsTransactions').doc(), {
-      uid: buyerId, type: 'earn', points: REFERRAL_GP,
-      reason: 'referral_buyer', orderId: event.params.orderId, counterparty: referrerId,
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
-    });
-    await batch.commit();
 
     await sendPush(
       referrerId,
       'Referral Bonus!',
-      referrerIsSeller
+      paidAsSeller
         ? 'N300 has entered your Earnings Tank.'
         : `${REFERRAL_GP} Gas Points have entered your tank.`,
       { type: 'referral' }
     );
-    await sendPush(buyerId, 'Welcome Bonus!', `${REFERRAL_GP} Gas Points have entered your tank.`, { type: 'referral' });
-    console.log('Referral paid: ' + referrerId + ' <- ' + buyerId + (referrerIsSeller ? ' (cash)' : ' (GP)'));
+    await sendPush(
+      buyerId,
+      'Welcome Bonus!',
+      `${REFERRAL_GP} Gas Points have entered your tank.`,
+      { type: 'referral' }
+    );
+    console.log('Referral paid: ' + referrerId + ' <- ' + buyerId + (paidAsSeller ? ' (cash)' : ' (GP)'));
   });
 
 // ===== GAS CREDIT: 300 credit on FIRST completed order (every buyer) =====
