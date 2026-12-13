@@ -79,7 +79,7 @@ export async function reserveGasPointsForCheckout(
       return { ok: false, reason: 'below_paystack_minimum' };
     }
 
-    if (applied > 0) {
+    if (applied > 0 || legacyHeld > 0) {
       tx.set(userRef, { gasPointsReserved: effectiveReserved + applied }, { merge: true });
     }
     tx.update(orderRef, {
