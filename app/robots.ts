@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 
-const siteUrl = 'https://ogaslpgmarketplace.com';
+const siteUrl = 'https://www.ogaslpgmarketplace.com';
 
 export default function robots(): MetadataRoute.Robots {
   return {
