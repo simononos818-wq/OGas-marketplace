@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 
-const siteUrl = 'https://ogaslpgmarketplace.com';
+const siteUrl = 'https://www.ogaslpgmarketplace.com';
 
 export const metadata: Metadata = {
   title: 'Invest in OGas | Digital Infrastructure for LPG Retail in Africa',
@@ -67,7 +67,7 @@ export default function InvestorsPage() {
               Request the investor deck
             </a>
             <a
-              href="https://ogaslpgmarketplace.com"
+              href="https://www.ogaslpgmarketplace.com"
               className="rounded-lg border border-white/30 px-6 py-3 font-semibold text-white transition hover:bg-white/10"
             >
               Explore OGas
