@@ -92,7 +92,7 @@ export async function POST(req: NextRequest) {
     }
 
     const metaOrderId = data.data?.metadata?.orderId;
-    if (metaOrderId && metaOrderId !== resolvedOrderId) {
+    if (!metaOrderId || metaOrderId !== resolvedOrderId || data.data?.currency !== 'NGN') {
       return NextResponse.json({ success: false, message: 'Payment does not match this order' }, { status: 400 });
     }
 
@@ -161,9 +161,9 @@ export async function POST(req: NextRequest) {
           const oSnap = await tx.get(orderRef);
           if (oSnap.data()?.pointsEarned) return;
           const earn = Math.min(500, Math.floor(expectedNaira * 0.02));
+          const uSnap = earn > 0 ? await tx.get(earnRef) : null;
           tx.update(orderRef, { pointsEarned: true, pointsEarnedCount: earn });
-          if (earn <= 0) return;
-          const uSnap = await tx.get(earnRef);
+          if (!uSnap) return;
           const bal = Math.max(0, Math.floor(Number(uSnap.data()?.gasPoints) || 0));
           tx.set(earnRef, { gasPoints: bal + earn }, { merge: true });
           tx.set(earnLogRef, {
