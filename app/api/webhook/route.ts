@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ received: true });
     }
 
-    const verifyRes = await fetch(`https://api.paystack.co/transaction/verify/${reference}`, {
+    const verifyRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
       headers: { Authorization: `Bearer ${secret}` },
     });
     const verified = await verifyRes.json();
@@ -45,7 +45,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ received: true, skipped: 'not_success' });
     }
 
-    const resolvedOrderId = orderId || verified.data?.metadata?.orderId;
+    const verifiedOrderId = verified.data?.metadata?.orderId;
+    if (!verifiedOrderId || (orderId && orderId !== verifiedOrderId)) {
+      return NextResponse.json({ received: true, skipped: 'order_mismatch' });
+    }
+    const resolvedOrderId = verifiedOrderId;
     if (!resolvedOrderId) {
       return NextResponse.json({ received: true, skipped: 'no_order' });
     }
@@ -140,9 +144,9 @@ export async function POST(req: NextRequest) {
           const oSnap = await tx.get(orderRef);
           if (oSnap.data()?.pointsEarned) return;
           const earn = Math.min(500, Math.floor(expectedNaira * 0.02));
+          const uSnap = earn > 0 ? await tx.get(earnRef) : null;
           tx.update(orderRef, { pointsEarned: true, pointsEarnedCount: earn });
-          if (earn <= 0) return;
-          const uSnap = await tx.get(earnRef);
+          if (!uSnap) return;
           const bal = Math.max(0, Math.floor(Number(uSnap.data()?.gasPoints) || 0));
           tx.set(earnRef, { gasPoints: bal + earn }, { merge: true });
           tx.set(earnLogRef, {
@@ -169,7 +173,8 @@ export async function POST(req: NextRequest) {
       let sellerPhone: string | undefined;
       let sellerName: string | undefined = order.sellerName || order.vendorName || order.shopName;
       if (sellerId) {
-        const vSnap = await adminDb.collection('vendors').doc(String(sellerId)).get();
+        const sellerSnap = await adminDb.collection('sellers').doc(String(sellerId)).get();
+        const vSnap = sellerSnap.exists ? sellerSnap : await adminDb.collection('vendors').doc(String(sellerId)).get();
         if (vSnap.exists) {
           const vd: any = vSnap.data()!;
           sellerPhone = vd.phone || vd.phoneNumber || vd.whatsapp;
