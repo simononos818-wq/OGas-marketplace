@@ -60,7 +60,10 @@ export async function POST(req: NextRequest) {
         { status: 409 },
       );
     }
-    const resolvedSellerId = sellerId || order.sellerId;
+    const resolvedSellerId = order.sellerId;
+    if (!resolvedSellerId || (sellerId && sellerId !== resolvedSellerId)) {
+      return NextResponse.json({ success: false, message: 'Seller does not match order' }, { status: 400 });
+    }
 
     const totalExpected = orderTotal(order);
     const orderOnlineAmt = Number((order as any)?.onlineAmount) || 0;
