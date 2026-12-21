@@ -123,7 +123,7 @@ export default function SmartGasCalculator({
 }) {
   const [mode, setMode] = useState<Mode>(defaultMode);
   const [tab, setTab] = useState<Tab>("calc");
-  const [pricePerKg, setPricePerKg] = useState(lockedPrice || DEFAULT_PRICE_PER_KG);
+  const [pricePerKg, setPricePerKg] = useState(lockedPrice && Number.isFinite(lockedPrice) && lockedPrice > 0 ? lockedPrice : DEFAULT_PRICE_PER_KG);
   const [buyMode, setBuyMode] = useState<"money" | "bottle">("money");
   const [money, setMoney] = useState("3000");
   const [size, setSize] = useState(12);
@@ -134,14 +134,18 @@ export default function SmartGasCalculator({
   useEffect(() => { if (lockedPrice && lockedPrice > 0) setPricePerKg(lockedPrice); }, [lockedPrice]);
   useEffect(() => {
     if (!lockedPrice) {
-      const saved = localStorage.getItem("ogas_last_price");
-      if (saved) setPricePerKg(Number(saved) || DEFAULT_PRICE_PER_KG);
+      try {
+        const saved = Number(localStorage.getItem("ogas_last_price"));
+        if (Number.isFinite(saved) && saved > 0) setPricePerKg(saved);
+      } catch { /* Storage may be unavailable. */ }
     }
     setSales(loadTodaySales());
   }, [lockedPrice]);
   useEffect(() => {
-    if (pricePerKg > 0) localStorage.setItem("ogas_last_price", String(pricePerKg));
-  }, [pricePerKg]);
+    if (!lockedPrice && Number.isFinite(pricePerKg) && pricePerKg > 0) {
+      try { localStorage.setItem("ogas_last_price", String(pricePerKg)); } catch { /* Storage may be unavailable. */ }
+    }
+  }, [pricePerKg, lockedPrice]);
 
   const cash = Number(String(money).replace(/[^0-9.]/g, "")) || 0;
   const moneyFill = moneyToKg(cash, pricePerKg);
@@ -156,14 +160,14 @@ export default function SmartGasCalculator({
   const profitToday = margin * totals.kg;
 
   const addSale = () => {
-    if (fillKg < SCALE_STEP) return;
+    if (!Number.isFinite(fillKg) || !Number.isFinite(gasCost) || pricePerKg <= 0 || fillKg < SCALE_STEP) return;
     const row: SaleRow = {
-      id: String(Date.now()), at: Date.now(), kg: fillKg, gasCost,
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`, at: Date.now(), kg: fillKg, gasCost,
       cash: buyMode === "money" ? cash : gasCost, change, kind: buyMode,
     };
     const next = [row, ...sales];
     setSales(next);
-    saveTodaySales(next);
+    try { saveTodaySales(next); } catch { /* Keep the sale in this session if storage is unavailable. */ }
   };
 
   const inp: CSSProperties = { background: "#f4f6f8", color: NAVY, border: "1.5px solid #e6e9ee" };
@@ -216,7 +220,7 @@ export default function SmartGasCalculator({
               <p className="text-[11px] font-semibold" style={{ color: "#8a8f98" }}>
                 {mode === "seller" ? "Your selling price today" : "Price today"}
               </p>
-              {mode === "seller" || !lockedPrice ? (
+              {!lockedPrice ? (
                 <div className="flex items-end gap-2 mt-1">
                   <span className="text-2xl font-black" style={{ color: TEAL }}>N</span>
                   <input inputMode="numeric" value={pricePerKg || ""}
@@ -291,13 +295,13 @@ export default function SmartGasCalculator({
                 <Link href={refillHref || "/shops"}
                   className="w-full flex items-center justify-center gap-2 text-white font-extrabold text-[14px] py-4 rounded-2xl"
                   style={{ background: NAVY, boxShadow: "0 4px 12px rgba(22,48,94,.3)" }}>
-                  <Flame size={15} color="#2dd4c2" /> Order this refill
+                  <Flame size={15} color="#2dd4c2" /> Find a seller
                 </Link>
-                <p className="text-center text-[10px]" style={{ color: "#8a8f98" }}>Show this screen to the shop.</p>
+                <p className="text-center text-[10px]" style={{ color: "#8a8f98" }}>Estimate only. Choose a seller to see their current price and place an order.</p>
               </div>
             ) : (
               <div className="space-y-3">
-                <button type="button" onClick={addSale} disabled={fillKg < SCALE_STEP}
+                <button type="button" onClick={addSale} disabled={!Number.isFinite(fillKg) || !Number.isFinite(gasCost) || pricePerKg <= 0 || fillKg < SCALE_STEP}
                   className="w-full font-extrabold text-[14px] py-4 rounded-2xl text-white disabled:opacity-40"
                   style={{ background: NAVY }}>
                   Add sale
@@ -306,7 +310,7 @@ export default function SmartGasCalculator({
                 <div className="rounded-2xl p-4 bg-white" style={{ boxShadow: "0 2px 8px rgba(20,30,50,.06)" }}>
                   <div className="flex items-center gap-2 mb-2">
                     <TrendingUp size={16} color={TEAL} />
-                    <p className="font-extrabold text-[14px]" style={{ color: NAVY }}>MY PROFIT</p>
+                    <p className="font-extrabold text-[14px]" style={{ color: NAVY }}>MARGIN ESTIMATE</p>
                   </div>
                   <label className="text-[11px] font-semibold" style={{ color: "#8a8f98" }}>What I pay per kg (plant price)</label>
                   <input inputMode="numeric" value={costPrice} onChange={(e) => setCostPrice(e.target.value)} placeholder="1100"
@@ -314,8 +318,8 @@ export default function SmartGasCalculator({
                   {cost > 0 && margin !== 0 && (
                     <div className="mt-3 space-y-1.5 text-[13px] font-bold" style={{ color: NAVY }}>
                       <p>Margin: <span style={{ color: margin > 0 ? "#0fa958" : "#e74c3c" }}>{naira(margin)}/kg</span></p>
-                      <p>Profit per 47kg cylinder: <span style={{ color: margin > 0 ? "#0fa958" : "#e74c3c" }}>{naira(Math.round(profit47))}</span></p>
-                      <p>Profit on today&apos;s {totals.kg.toFixed(2)}kg: <span style={{ color: margin > 0 ? "#0fa958" : "#e74c3c" }}>{naira(Math.round(profitToday))}</span></p>
+                      <p>Gross margin per 47kg cylinder: <span style={{ color: margin > 0 ? "#0fa958" : "#e74c3c" }}>{naira(Math.round(profit47))}</span></p>
+                      <p>Estimated gross margin on today&apos;s {totals.kg.toFixed(2)}kg at current prices: <span style={{ color: margin > 0 ? "#0fa958" : "#e74c3c" }}>{naira(Math.round(profitToday))}</span></p>
                     </div>
                   )}
                 </div>
@@ -324,7 +328,7 @@ export default function SmartGasCalculator({
                   <div className="flex justify-between items-center mb-2">
                     <p className="font-extrabold text-[14px]" style={{ color: NAVY }}>Today&apos;s sales</p>
                     {sales.length > 0 && (
-                      <button type="button" onClick={() => { setSales([]); saveTodaySales([]); }} className="text-[11px] font-bold" style={{ color: "#e74c3c" }}>
+                      <button type="button" onClick={() => { if (window.confirm("Clear today’s calculator sales on this device? This cannot be undone.")) { setSales([]); try { saveTodaySales([]); } catch { /* Storage unavailable. */ } } }} className="text-[11px] font-bold" style={{ color: "#e74c3c" }}>
                         Clear
                       </button>
                     )}
