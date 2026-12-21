@@ -19,7 +19,6 @@ type LocState = 'idle' | 'loading' | 'granted' | 'denied';
 export default function HomePage() {
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [locState, setLocState] = useState<LocState>('idle');
-  const [browseAll, setBrowseAll] = useState(false);
   const [sort, setSort] = useState<SortMode>('nearest');
   const [uid, setUid] = useState<string | null>(null);
   const [hasFilled, setHasFilled] = useState(false);
@@ -35,7 +34,7 @@ export default function HomePage() {
     );
   };
 
-  useEffect(() => { requestLocation(); }, []);
+  // Location is optional and requested only after the visitor chooses it.
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -68,17 +67,13 @@ export default function HomePage() {
     return arr;
   }, [visible, sort]);
 
-  const best = visible.length
-    ? visible.reduce((a, b) => (Number(a.pricePerKg) <= Number(b.pricePerKg) ? a : b))
-    : null;
 
   const fmtKm = (d?: number) =>
     typeof d === 'number' && d < 900 ? (d < 1 ? `${Math.round(d * 1000)}m` : `${d.toFixed(1)}km`) : null;
 
   const eta = (d?: number) => (typeof d === 'number' && d >= 0 && d < 100) ? `~${15 + Math.round(d * 30)} min` : null;
 
-  const gated = !browseAll && locState !== 'granted';
-  const shareMsg = '🔥 Sell gas? Join OGas — the LPG marketplace. 90 days FREE: ₦0 commission, keep 100% of every sale. List your shop: https://ogaslpgmarketplace.com/seller/register';
+  const shareMsg = 'List your gas shop on OGas: https://ogaslpgmarketplace.com/seller/register';
 
   return (
     <div className="min-h-dvh bg-[#f4f6f8] pb-20" style={{ maxWidth: 480, margin: '0 auto' }}>
@@ -91,14 +86,14 @@ export default function HomePage() {
             <div className="text-white font-extrabold text-[15px] leading-none">OGas</div>
             <div className="text-[8px] font-semibold tracking-[1.2px] mt-0.5" style={{ color: '#8fa6c9' }}>ONLINE GAS REFILL</div>
           </div>
-          <button className="ml-auto flex items-center gap-1.5 rounded-xl px-3 py-1.5" style={{ background: 'rgba(255,255,255,.12)' }}>
+          <button onClick={requestLocation} aria-label="Use my location to sort sellers" className="ml-auto flex items-center gap-1.5 rounded-xl px-3 py-1.5" style={{ background: 'rgba(255,255,255,.12)' }}>
             <MapPin size={12} color="#fff" />
             <span className="text-left">
               <span className="block text-[10.5px] font-bold text-white leading-none">
                 {coords ? 'Near you' : 'Set location'}
               </span>
               <span className="block text-[8px] mt-0.5" style={{ color: '#8fa6c9' }}>
-                {coords ? 'Ughelli, Delta ▾' : 'Tap to choose ▾'}
+                {coords ? 'Location enabled' : locState === 'loading' ? 'Locating…' : 'Use GPS'}
               </span>
             </span>
           </button>
@@ -110,93 +105,31 @@ export default function HomePage() {
 
       <main className="px-3 pt-3">
 
-        {/* ===== LOCATION GATE ===== */}
-        {gated && (
-          <>
-            <div className="rounded-2xl p-5 mb-3 text-center"
-              style={{ background: `linear-gradient(135deg, ${NAVY}, #245089)`, boxShadow: '0 6px 16px rgba(22,48,94,.25)' }}>
-              <div className="w-14 h-14 rounded-2xl mx-auto flex items-center justify-center mb-3"
-                style={{ background: 'rgba(255,255,255,.14)' }}>
-                <Flame size={28} color="#2dd4c2" />
-              </div>
-              <h1 className="text-white font-black text-[18px] tracking-wide">Cooking gas refill near you</h1>
-              <p className="text-[11px] mt-1 mb-4" style={{ color: '#9fb4d8' }}>
-                See verified gas sellers around you with live per-kg prices
-              </p>
-              <button onClick={requestLocation}
-                className="w-full text-white font-extrabold text-[14px] py-3 rounded-xl flex items-center justify-center gap-2"
-                style={{ background: TEAL, boxShadow: '0 4px 12px rgba(18,165,176,.4)' }}>
-                <Navigation size={15} />
-                {locState === 'loading' ? 'Finding your area…' : locState === 'denied' ? 'Try location again' : 'Use my location'}
-              </button>
-              <p className="text-[9px] mt-2.5" style={{ color: '#7e96b8' }}>
-                We only use your location to find the closest LPG. Nothing else.
-              </p>
-              <Link href="/assistant" className="mt-3 flex min-h-[44px] items-center justify-center gap-1.5 text-[11px] font-bold" style={{ color: '#2dd4c2' }}>
-                <Sparkles size={14} /> Not sure how much to buy? Ask OGas AI →
-              </Link>
-              {locState === 'denied' && (
-                <button onClick={() => setBrowseAll(true)}
-                  className="mt-3 text-[11px] font-bold underline" style={{ color: '#2dd4c2' }}>
-                  Or browse all sellers instead →
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 mb-3">
-              {[
-                ['🛡️', 'Verified', 'sellers only'],
-                ['⚖️', 'Weighed', 'receipts always'],
-                ['🔥', 'Live LPG', 'per-kg prices'],
-              ].map(([ic, t, d]) => (
-                <div key={t} className="bg-white rounded-xl p-3 text-center" style={{ boxShadow: '0 1px 3px rgba(20,30,50,.06)' }}>
-                  <div className="text-[18px] mb-1">{ic}</div>
-                  <div className="text-[10.5px] font-extrabold" style={{ color: NAVY }}>{t}</div>
-                  <div className="text-[8.5px]" style={{ color: '#8a8f98' }}>{d}</div>
-                </div>
-              ))}
-            </div>
-
-            {/* ===== STORY STRIP (for first-time visitors, partners & investors) ===== */}
-            <div className="bg-white rounded-2xl p-4 mb-3" style={{ boxShadow: '0 2px 8px rgba(20,30,50,.06)' }}>
-              <p className="text-[12px] font-extrabold mb-1" style={{ color: NAVY }}>
-                Trust, delivered with every kg
-              </p>
-              <p className="text-[10.5px] leading-relaxed mb-3" style={{ color: '#5b616b' }}>
-                OGas is Nigeria&apos;s verified LPG marketplace — escrow-protected payments,
-                weigh-on-scale receipts, and live per-kg prices from independent sellers.
-                No short-filling. No guesswork.
-              </p>
-              <div className="grid grid-cols-3 gap-2">
-                <Link href="/how-escrow-works"
-                  className="rounded-xl p-2.5 text-center"
-                  style={{ background: '#f4f6f8' }}>
-                  <div className="text-[14px]">🔒</div>
-                  <div className="text-[9px] font-extrabold mt-0.5" style={{ color: NAVY }}>How escrow works</div>
-                </Link>
-                <Link href="/about"
-                  className="rounded-xl p-2.5 text-center"
-                  style={{ background: '#f4f6f8' }}>
-                  <div className="text-[14px]">🏢</div>
-                  <div className="text-[9px] font-extrabold mt-0.5" style={{ color: NAVY }}>About OGas</div>
-                </Link>
-                <Link href="/partners"
-                  className="rounded-xl p-2.5 text-center"
-                  style={{ background: '#f4f6f8' }}>
-                  <div className="text-[14px]">🤝</div>
-                  <div className="text-[9px] font-extrabold mt-0.5" style={{ color: NAVY }}>Partners &amp; investors</div>
-                </Link>
-              </div>
-            </div>
-
-            <div className="mb-3">
-              <SafetyTips />
-            </div>
-          </>
-        )}
+        {/* A clear, location-independent entry point for first-time visitors. */}
+        <section className="rounded-2xl p-5 mb-4" style={{ background: `linear-gradient(135deg, ${NAVY}, #245089)` }}>
+          <h1 className="text-white font-black text-2xl leading-tight">Buy cooking gas from verified sellers.</h1>
+          <p className="text-sm mt-2 mb-4" style={{ color: '#d4e3f5' }}>
+            Compare LPG prices, order a refill and get a digital receipt through OGas.
+          </p>
+          <Link href="/shops" className="block text-center rounded-xl py-3 font-bold text-white" style={{ background: TEAL }}>
+            Buy gas — find a seller
+          </Link>
+          <Link href="/seller/register" className="block text-center rounded-xl py-3 mt-2 font-bold text-white border border-white/50">
+            Sell gas — join OGas
+          </Link>
+        </section>
+        <section className="bg-white rounded-2xl p-4 mb-4">
+          <h2 className="font-bold text-base" style={{ color: NAVY }}>How OGas works</h2>
+          <ol className="list-decimal pl-5 mt-2 space-y-1 text-sm" style={{ color: '#475569' }}>
+            <li>Find a verified gas seller and check their price.</li>
+            <li>Choose your refill and place an order.</li>
+            <li>Receive your gas and transaction receipt.</li>
+          </ol>
+          <Link href="/about" className="inline-block text-sm font-semibold mt-3" style={{ color: NAVY }}>About OGas →</Link>
+        </section>
 
         {/* ===== SELLERS VIEW ===== */}
-        {!gated && (
+        {(
           <>
             {/* CALCULATE */}
             <Link href="/calculator"
@@ -222,7 +155,7 @@ export default function HomePage() {
                   style={{ background: '#e6f7f8' }}>
                   <Store size={26} color={TEAL} />
                 </div>
-                <h3 className="font-black text-[15px] mb-1" style={{ color: NAVY }}>No verified LPG seller near you yet</h3>
+                <h3 className="font-black text-[15px] mb-1" style={{ color: NAVY }}>No sellers available to show yet</h3>
                 <p className="text-[11px] mb-4" style={{ color: '#8a8f98' }}>
                   We are expanding fast across Nigeria. Help us bring gas closer to your street:
                 </p>
@@ -243,7 +176,7 @@ export default function HomePage() {
             ) : (
               <>
                 {/* BUY GAS */}
-                <Link href={best ? `/buy/${best.id}` : '/shops'}
+                <Link href="/shops"
                   className="w-full flex items-center gap-3 rounded-2xl p-3.5 mb-3"
                   style={{ background: `linear-gradient(135deg, ${NAVY}, #245089)`, boxShadow: '0 6px 16px rgba(22,48,94,.25)' }}>
                   <span className="w-11 h-11 rounded-xl flex items-center justify-center"
@@ -253,7 +186,7 @@ export default function HomePage() {
                   <span className="flex-1 text-left">
                     <span className="block text-white font-black text-[16px] tracking-wide">BUY GAS</span>
                     <span className="block text-[10px] mt-0.5" style={{ color: '#9fb4d8' }}>
-                      {sorted.length} verified seller{sorted.length === 1 ? '' : 's'} near you
+                      {sorted.length} seller{sorted.length === 1 ? '' : 's'} listed
                     </span>
                   </span>
                   <span className="text-white text-[11px] font-extrabold px-4 py-2 rounded-xl flex items-center gap-1"
@@ -317,7 +250,7 @@ export default function HomePage() {
                               <Star size={9} fill="#f5a623" color="#f5a623" /> New ·
                               {km && <><MapPin size={9} /> {km} ·</>}
                               {eta(s.distanceKm) && <><Clock size={9} /> {eta(s.distanceKm)} ·</>}
-                              <span style={{ color: '#0fa958', fontWeight: 700 }}>OPEN</span>
+                              <span style={{ color: '#0fa958', fontWeight: 700 }}>{s.isOnline ? 'ONLINE' : 'OFFLINE'}</span>
                             </div>
                           </div>
                           <div className="text-right shrink-0">
