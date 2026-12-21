@@ -68,22 +68,26 @@ export async function POST(req: NextRequest) {
     }
 
     const size = Number(kg);
-    if (!size || size < 0.05 || size > 50) {
+    if (!Number.isFinite(size) || size < 0.05 || size > 50) {
       return NextResponse.json({ success: false, message: 'Gas size must be at least 0.05kg' }, { status: 400 });
     }
     const qty = Math.min(20, Math.max(1, Math.floor(Number(quantity) || 1)));
-    const original = Number(seller.pricePerKg) || 0;
-    if (!original) {
+    const original = Number(seller.pricePerKg);
+    if (!Number.isFinite(original) || original <= 0) {
       return NextResponse.json({ success: false, message: 'Seller has not set a price' }, { status: 400 });
     }
     const discounted = original;
-    const deliveryFee = deliveryType === 'pickup' ? 0 : Number(seller.deliveryFee || 500);
+    const configuredFee = seller.deliveryFee == null ? 500 : Number(seller.deliveryFee);
+    if (!Number.isFinite(configuredFee) || configuredFee < 0) {
+      return NextResponse.json({ success: false, message: 'Seller delivery fee is invalid' }, { status: 400 });
+    }
+    const deliveryFee = deliveryType === 'pickup' ? 0 : configuredFee;
     const gasCost = discounted * size * qty;
     const totalAmount = gasCost + deliveryFee;
     // Partial payment: buyer pays part online now, balance as cash on delivery.
     const requestedOnline = paymentMethod === 'cash' ? 0 : Math.floor(Number((body as any)?.onlineAmount) || 0);
     const onlineAmount = requestedOnline >= 100 && requestedOnline < totalAmount ? requestedOnline : totalAmount;
-    const cashBalance = Math.max(totalAmount - onlineAmount, 0);
+    const cashBalance = paymentMethod === 'cash' ? totalAmount : Math.max(totalAmount - onlineAmount, 0);
     const isSplit = paymentMethod !== 'cash' && cashBalance > 0;
     const method = paymentMethod === 'cash' ? 'cash' : 'paystack';
     const isCash = method === 'cash';
