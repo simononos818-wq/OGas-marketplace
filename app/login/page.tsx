@@ -52,7 +52,6 @@ export default function LoginPage() {
           name: form.name,
           email: form.email,
           phone: form.phone,
-          role: form.isSeller ? 'seller' : 'buyer',
           createdAt: new Date(),
           addresses: [],
           referredBy: localStorage.getItem('ogas_ref') || null,
