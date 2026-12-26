@@ -12,7 +12,7 @@ const orderStatus = readFileSync(new URL('../app/api/order-status/route.ts', imp
 test('client cannot grant itself admin privileges', () => {
   assert.match(rules, /request\.auth\.token\.get\('admin', false\) == true/);
   assert.match(rules, /hasProtectedUserFields/);
-  assert.match(rules, /hasAny\(\['role', 'admin', 'isAdmin', 'permissions'\]\)/);
+  assert.match(rules, /hasAny\(\['role', 'admin', 'isAdmin', 'permissions', 'gasPoints'\]\)/);
 });
 
 test('orders and chat are participant-scoped and server-write-only', () => {
@@ -248,6 +248,6 @@ test('wallet history is ordered before it is limited, funding stays disabled, an
 
 
 test('users cannot award themselves Gas Points through direct profile writes', () => {
-  assert.match(rules, /hasAny\(\['role', 'admin', 'isAdmin', 'permissions', 'gasPoints'\]\)/);
-  assert.match(rules, /hasAny\(\['role', 'admin', 'isAdmin', 'permissions', 'gasPoints'\]\)/);
+  assert.match(rules, /data\.keys\(\)\.hasAny\(\['role', 'admin', 'isAdmin', 'permissions', 'gasPoints'\]\)/);
+  assert.match(rules, /\.hasAny\(\['role', 'admin', 'isAdmin', 'permissions', 'gasPoints'\]\)/);
 });
