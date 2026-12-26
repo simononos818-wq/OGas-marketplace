@@ -32,11 +32,14 @@ type WalletResponse = {
   customer: WalletAccount;
   seller: WalletAccount | null;
   transactions: WalletTransaction[];
+  historyUnavailable: boolean;
+  gasPoints: number;
   message?: string;
 };
 
 const NAVY = '#16305e';
 const TEAL = '#12a5b0';
+const PRESETS = [1000, 2000, 5000, 10000];
 const naira = (kobo: number) => new Intl.NumberFormat('en-NG', {
   style: 'currency', currency: 'NGN', maximumFractionDigits: 2,
 }).format(kobo / 100);
@@ -50,6 +53,7 @@ export default function WalletPage() {
   const [data, setData] = useState<WalletResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [amount, setAmount] = useState('');
 
   const loadWallet = useCallback(async () => {
     if (!user) return;
@@ -91,7 +95,7 @@ export default function WalletPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f4f6f8] pb-10" style={{ maxWidth: 520, margin: '0 auto' }}>
+    <div className="min-h-screen bg-[#f4f6f8] pb-28" style={{ maxWidth: 520, margin: '0 auto' }}>
       <header className="bg-[#16305e] px-4 pt-5 pb-7 text-white">
         <Link href="/" className="inline-flex items-center gap-1 text-xs font-semibold text-blue-100"><ChevronLeft size={16} /> Back to OGas</Link>
         <div className="mt-5 flex items-center gap-3">
@@ -118,6 +122,38 @@ export default function WalletPage() {
           <div className="mt-3 flex items-center gap-2 text-[10px] font-semibold text-slate-500"><ShieldCheck size={14} color={TEAL} /> Account secured; funding and spending are currently disabled.</div>
         </section>
 
+        <section className="rounded-2xl bg-white p-4 shadow-sm">
+          <h2 className="font-extrabold text-[#16305e]">Add money</h2>
+          <label htmlFor="amount" className="mt-3 block text-xs font-semibold text-slate-500">Amount to add (₦)</label>
+          <input
+            id="amount"
+            inputMode="numeric"
+            placeholder="0"
+            value={amount}
+            onChange={(event) => setAmount(event.target.value.replace(/\\D/g, '').slice(0, 7))}
+            className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-2xl font-black text-[#16305e]"
+          />
+          <div className="mt-3 flex flex-wrap gap-2">
+            {PRESETS.map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={amount === String(value)}
+                onClick={() => setAmount(String(value))}
+                className={`rounded-full border px-4 py-2 text-sm font-bold ${amount === String(value) ? 'border-[#16305e] bg-[#16305e] text-white' : 'border-slate-200 text-slate-700'}`}
+              >
+                ₦{value.toLocaleString('en-NG')}
+              </button>
+            ))}
+          </div>
+          <button type="button" disabled className="mt-4 w-full cursor-not-allowed rounded-xl bg-slate-200 py-3 font-bold text-slate-500">Add money: coming soon</button>
+        </section>
+
+        <section className="flex items-center justify-between rounded-2xl bg-white p-4 shadow-sm">
+          <div><h2 className="font-extrabold text-[#16305e]">Gas Points</h2><p className="text-[10px] text-slate-400">Rewards, separate from your cash balance</p></div>
+          <p className="text-2xl font-black text-[#12a5b0]">{data ? data.gasPoints.toLocaleString('en-NG') : '—'}</p>
+        </section>
+
         {data?.seller && (
           <section className="rounded-2xl bg-white p-4 shadow-sm">
             <div className="flex items-center gap-2"><div className="rounded-xl bg-teal-50 p-2"><Store size={19} color={TEAL} /></div><div><h2 className="font-extrabold text-[#16305e]">Seller earnings wallet</h2><p className="text-[10px] text-slate-400">Marketplace proceeds from completed orders</p></div></div>
@@ -133,7 +169,9 @@ export default function WalletPage() {
 
         <section className="rounded-2xl bg-white p-4 shadow-sm">
           <div className="mb-3 flex items-center justify-between"><h2 className="font-extrabold text-[#16305e]">Recent wallet activity</h2><span className="text-[10px] text-slate-400">Latest 25</span></div>
-          {!data?.transactions.length ? (
+          {data?.historyUnavailable ? (
+            <p className="rounded-xl bg-slate-50 px-4 py-6 text-center text-xs text-slate-500">History is unavailable right now.</p>
+          ) : !data?.transactions.length ? (
             <div className="rounded-xl bg-slate-50 px-4 py-6 text-center"><div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-white"><Clock3 size={18} color="#94a3b8" /></div><p className="text-xs font-bold text-slate-600">No wallet transactions yet</p><p className="mt-1 text-[10px] text-slate-400">Your activity will appear here when wallet services are activated.</p></div>
           ) : data.transactions.map((item) => (
             <div key={item.id} className="flex items-center gap-3 border-b border-slate-100 py-3 last:border-0">
