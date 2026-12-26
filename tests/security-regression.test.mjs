@@ -237,3 +237,11 @@ test('wallet preview is authenticated and cannot move money', () => {
   assert.match(walletScreen, /Wallet preview — money movement is not enabled/);
   assert.match(walletScreen, /Your existing OGas payment options are unchanged/);
 });
+
+
+test('wallet history is ordered before it is limited, funding stays disabled, and Gas Points are validated', () => {
+  assert.match(walletSummaryRoute, /orderBy\\('createdAt', 'desc'\\)\\s*\\.limit\\(25\\)/);
+  assert.match(walletSummaryRoute, /Number\\.isSafeInteger\\(rawGasPoints\\)/);
+  assert.match(walletScreen, /<button type="button" disabled[^>]*>Add money: coming soon/);
+  assert.match(walletScreen, /Gas Points/);
+});
