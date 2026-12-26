@@ -245,3 +245,9 @@ test('wallet history is ordered before it is limited, funding stays disabled, an
   assert.match(walletScreen, /<button type="button" disabled[^>]*>Add money: coming soon/);
   assert.match(walletScreen, /Gas Points/);
 });
+
+
+test('users cannot award themselves Gas Points through direct profile writes', () => {
+  assert.match(rules, /hasAny\(\['role', 'admin', 'isAdmin', 'permissions', 'gasPoints'\]\)/);
+  assert.match(rules, /hasAny\(\['role', 'admin', 'isAdmin', 'permissions', 'gasPoints'\]\)/);
+});
