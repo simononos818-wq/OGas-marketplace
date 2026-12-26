@@ -35,8 +35,6 @@ export default function HomePage() {
     );
   };
 
-  useEffect(() => { requestLocation(); }, []);
-
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
       setUid(u ? u.uid : null);
@@ -63,7 +61,7 @@ export default function HomePage() {
 
   const sorted = useMemo(() => {
     const arr = [...visible];
-    if (sort === 'cheapest') arr.sort((a, b) => Number(a.pricePerKg) - Number(b.pricePerKg));
+    if (sort === 'cheapest' || !coords) arr.sort((a, b) => Number(a.pricePerKg) - Number(b.pricePerKg));
     else arr.sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
     return arr;
   }, [visible, sort]);
@@ -91,14 +89,14 @@ export default function HomePage() {
             <div className="text-white font-extrabold text-[15px] leading-none">OGas</div>
             <div className="text-[8px] font-semibold tracking-[1.2px] mt-0.5" style={{ color: '#8fa6c9' }}>ONLINE GAS REFILL</div>
           </div>
-          <button className="ml-auto flex items-center gap-1.5 rounded-xl px-3 py-1.5" style={{ background: 'rgba(255,255,255,.12)' }}>
+          <button onClick={requestLocation} className="ml-auto flex items-center gap-1.5 rounded-xl px-3 py-1.5" style={{ background: 'rgba(255,255,255,.12)' }}>
             <MapPin size={12} color="#fff" />
             <span className="text-left">
               <span className="block text-[10.5px] font-bold text-white leading-none">
-                {coords ? 'Near you' : 'Set location'}
+                {coords ? 'Location enabled' : 'Choose location'}
               </span>
               <span className="block text-[8px] mt-0.5" style={{ color: '#8fa6c9' }}>
-                {coords ? 'Ughelli, Delta ▾' : 'Tap to choose ▾'}
+                {coords ? 'Finding nearby sellers' : 'Use GPS or search area ▾'}
               </span>
             </span>
           </button>
@@ -110,6 +108,12 @@ export default function HomePage() {
 
       <main className="px-3 pt-3">
 
+            <Link href="/wallet" className="flex items-center gap-3 rounded-2xl p-3.5 mb-3 bg-white" style={{ boxShadow: '0 2px 8px rgba(20,30,50,.06)' }}>
+              <span className="w-11 h-11 rounded-xl flex items-center justify-center" style={{ background: '#fff4d9' }}><Sparkles size={21} color="#b7791f" /></span>
+              <span className="flex-1 text-left"><span className="block text-[13px] font-black" style={{ color: NAVY }}>OGas Gas Points</span><span className="block text-[10px] mt-0.5" style={{ color: '#8a8f98' }}>Your rewards programme — view your points and wallet activity</span></span>
+              <ChevronRight size={18} color="#9aa0a8" />
+            </Link>
+
         {/* ===== LOCATION GATE ===== */}
         {gated && (
           <>
@@ -119,15 +123,15 @@ export default function HomePage() {
                 style={{ background: 'rgba(255,255,255,.14)' }}>
                 <Flame size={28} color="#2dd4c2" />
               </div>
-              <h1 className="text-white font-black text-[18px] tracking-wide">Cooking gas refill near you</h1>
+              <h1 className="text-white font-black text-[22px] tracking-wide">Welcome to OGas</h1>
               <p className="text-[11px] mt-1 mb-4" style={{ color: '#9fb4d8' }}>
-                See verified gas sellers around you with live per-kg prices
+                Find trusted LPG sellers, compare current prices per kg and choose pickup or delivery where available.
               </p>
               <button onClick={requestLocation}
                 className="w-full text-white font-extrabold text-[14px] py-3 rounded-xl flex items-center justify-center gap-2"
                 style={{ background: TEAL, boxShadow: '0 4px 12px rgba(18,165,176,.4)' }}>
                 <Navigation size={15} />
-                {locState === 'loading' ? 'Finding your area…' : locState === 'denied' ? 'Try location again' : 'Use my location'}
+                {locState === 'loading' ? 'Finding your area…' : locState === 'denied' ? 'Try location again' : 'Find gas sellers near me'}
               </button>
               <p className="text-[9px] mt-2.5" style={{ color: '#7e96b8' }}>
                 We only use your location to find the closest LPG. Nothing else.
@@ -135,12 +139,13 @@ export default function HomePage() {
               <Link href="/assistant" className="mt-3 flex min-h-[44px] items-center justify-center gap-1.5 text-[11px] font-bold" style={{ color: '#2dd4c2' }}>
                 <Sparkles size={14} /> Not sure how much to buy? Ask OGas AI →
               </Link>
-              {locState === 'denied' && (
-                <button onClick={() => setBrowseAll(true)}
-                  className="mt-3 text-[11px] font-bold underline" style={{ color: '#2dd4c2' }}>
-                  Or browse all sellers instead →
-                </button>
-              )}
+              <button onClick={() => setBrowseAll(true)} className="mt-3 block w-full text-[11px] font-bold underline" style={{ color: '#2dd4c2' }}>
+                Browse sellers or search by town instead →
+              </button>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <Link href="/shops" className="rounded-xl bg-white/10 px-3 py-2.5 text-[11px] font-bold text-white">Search by area</Link>
+                <Link href="/sell" className="rounded-xl bg-white/10 px-3 py-2.5 text-[11px] font-bold text-white">I sell LPG</Link>
+              </div>
             </div>
 
             <div className="grid grid-cols-3 gap-2 mb-3">
