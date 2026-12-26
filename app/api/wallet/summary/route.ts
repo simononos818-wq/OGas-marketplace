@@ -27,10 +27,32 @@ export async function GET(req: NextRequest) {
     ];
     const [customerSnap, sellerSnap] = await Promise.all(accountRefs);
 
-    const journalSnap = await adminDb.collection('walletJournals')
-      .where('ownerUid', '==', user.uid)
-      .limit(25)
-      .get();
+    // Order in the query so the 25 returned records are actually the newest.
+    // If the composite index is not deployed yet, keep balances available and
+    // report history as temporarily unavailable.
+    let historyUnavailable = false;
+    let journalDocs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
+    try {
+      const journalSnap = await adminDb.collection('walletJournals')
+        .where('ownerUid', '==', user.uid)
+        .orderBy('createdAt', 'desc')
+        .limit(25)
+        .get();
+      journalDocs = journalSnap.docs;
+    } catch (error) {
+      console.error('wallet history failed', error);
+      historyUnavailable = true;
+    }
+
+    // Gas Points are rewards, never part of the naira cash ledger.
+    const userSnap = await adminDb.collection('users').doc(user.uid).get();
+    const rawGasPoints = userSnap.data()?.gasPoints;
+    const gasPoints =
+      typeof rawGasPoints === 'number' &&
+      Number.isSafeInteger(rawGasPoints) &&
+      rawGasPoints >= 0
+        ? rawGasPoints
+        : 0;
 
     const safeAmount = (value: unknown) =>
       typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0;
@@ -45,7 +67,7 @@ export async function GET(req: NextRequest) {
       };
     };
 
-    const transactions = journalSnap.docs.map((doc) => {
+    const transactions = journalDocs.map((doc) => {
       const data = doc.data();
       const createdAt = data.createdAt?.toDate?.();
       return {
@@ -56,7 +78,7 @@ export async function GET(req: NextRequest) {
         status: data.status === 'posted' ? 'posted' : 'processing',
         createdAt: createdAt ? createdAt.toISOString() : null,
       };
-    }).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    });
 
     return NextResponse.json({
       success: true,
@@ -67,6 +89,8 @@ export async function GET(req: NextRequest) {
       customer: toAccount(customerSnap),
       seller: sellerSnap ? toAccount(sellerSnap) : null,
       transactions,
+      historyUnavailable,
+      gasPoints,
     });
   } catch (error) {
     console.error('wallet summary failed', error);
