@@ -130,7 +130,7 @@ export default function WalletPage() {
             inputMode="numeric"
             placeholder="0"
             value={amount}
-            onChange={(event) => setAmount(event.target.value.replace(/\\D/g, '').slice(0, 7))}
+            onChange={(event) => setAmount(event.target.value.replace(/\D/g, '').slice(0, 7))}
             className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-2xl font-black text-[#16305e]"
           />
           <div className="mt-3 flex flex-wrap gap-2">
