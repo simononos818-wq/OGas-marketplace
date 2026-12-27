@@ -22,6 +22,24 @@ async function seller(uid: string) {
   return !!d && (d.isApproved === true || d.isVerified === true || d.verified === true) &&
     d.status !== 'rejected' && d.sellerStatus !== 'rejected';
 }
+// A match is a recorded check, not a GPS location or an accusation.
+async function recordMatch(id: string, checker: string) {
+  const cr = adminDb.collection('cylinderPassports').doc(id);
+  await adminDb.runTransaction(async tx => {
+    const c = await tx.get(cr), d = c.data();
+    if (!d || d.theftStatus !== 'reported_stolen' || !d.ownerId || d.ownerId === checker) return;
+    const day = new Date().toISOString().slice(0, 10);
+    const eventId = key(id + ':' + checker + ':' + day);
+    const event = adminDb.collection('cylinderMatchEvents').doc(eventId);
+    if ((await tx.get(event)).exists) return;
+    tx.create(event, { cylinderId: id, checkedBy: checker, ownerId: d.ownerId, createdAt: FieldValue.serverTimestamp() });
+    tx.create(adminDb.collection('notifications').doc('cyl_' + eventId), {
+      userId: d.ownerId, type: 'cylinder_match', cylinderId: id,
+      message: 'A reported cylinder was checked by another seller. Contact OGas support for review.',
+      createdAt: FieldValue.serverTimestamp(), readAt: null
+    });
+  });
+}
 export async function GET(req: NextRequest) {
   const u = await identity(req);
   if (!u) return fail('Sign in required', 401);
@@ -58,6 +76,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true });
     }
     if (!(await seller(u.uid))) return fail('Approved seller required', 403);
+    if (b.action === 'matches') {
+      const q = await adminDb.collection('cylinderMatchEvents').where('ownerId', '==', u.uid).limit(100).get();
+      return NextResponse.json({ success: true, matches: q.docs.map(d => ({ id: d.id, cylinderId: d.data().cylinderId, createdAt: d.data().createdAt?.toDate?.()?.toISOString() || null })) });
+    }
     if (b.action === 'check' || b.action === 'register') {
       if (typeof b.serial !== 'string' || b.serial.length > 80) return fail('Enter a valid serial', 400);
       const serial = normalize(b.serial);
@@ -65,6 +87,7 @@ export async function POST(req: NextRequest) {
       const id = key(serial), ref = adminDb.collection('cylinderPassports').doc(id);
       if (b.action === 'check') {
         const snap = await ref.get(), d = snap.data();
+        if (d?.theftStatus === 'reported_stolen') await recordMatch(id, u.uid);
         return NextResponse.json({ success: true, result: d?.theftStatus === 'reported_stolen' ? 'reported_stolen' : 'no_confirmed_report', registered: snap.exists });
       }
       const capacity = Number(b.capacityKg);
