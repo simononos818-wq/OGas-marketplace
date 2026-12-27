@@ -367,6 +367,8 @@ function SellerStudio({ userId, sellerData }: { userId: string; sellerData: any 
         </button>
       </div>
 
+      <div className="px-4 pt-3"><Link href="/seller/cylinders" className="block rounded-2xl bg-white p-4 font-bold text-teal-700 border border-teal-200">Cylinder Passport · Register &amp; check cylinders →</Link></div>
+
       {/* ===== SELLER LEVEL ===== */}
       <div className="px-4 pt-3">
         <div className="bg-white rounded-2xl p-4 flex items-center gap-4" style={{ boxShadow: '0 2px 8px rgba(20,30,50,.06)' }}>
