@@ -11,7 +11,8 @@
     "start": "next start",
     "lint": "next lint",
     "test:security": "node --test tests/security-regression.test.mjs",
-    "export": "next export"
+    "export": "next export",
+    "test:ogas-ai": "node --test tests/ogas-intent.test.mjs"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",

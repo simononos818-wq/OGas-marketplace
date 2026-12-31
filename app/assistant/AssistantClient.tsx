@@ -48,7 +48,7 @@ export default function AssistantClient() {
   const [error, setError] = useState('');
   const abortRef = useRef<AbortController | null>(null);
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => {\n    const initialQuery = new URLSearchParams(window.location.search).get('q');\n    if (initialQuery) setMessage(initialQuery.slice(0, 500));\n    return () => abortRef.current?.abort();\n  }, []);
 
   const requestLocation = () => {
     if (!navigator.geolocation) {
