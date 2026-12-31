@@ -79,6 +79,18 @@ service cloud.firestore {
 
     // Server APIs (Admin SDK) own all order creation and state/payment changes.
     // Clients may only read orders in which they are a buyer or seller.
+    // Bulk sourcing requests are created and updated only by trusted server APIs.
+    match /bulkRequests/{requestId} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Security and fraud signals are visible only to admins; server-only writes.
+    match /securityEvents/{eventId} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
     match /orders/{orderId} {
       allow get, list: if isOrderParticipant(resource.data);
       allow create, update, delete: if false;
