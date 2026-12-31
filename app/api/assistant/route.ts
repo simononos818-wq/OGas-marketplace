@@ -9,6 +9,7 @@ export const maxDuration = 30;
 
 type Coordinates = { lat: number; lng: number };
 type RankedSeller = PublicSeller & { distanceKm?: number };
+type ChatTurn = { role: 'user' | 'model'; parts: Array<{ text: string }> };
 type GeminiApiResponse = {
   candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
 };
@@ -100,7 +101,7 @@ function geminiFailureReason(error: unknown): string {
   return 'request-failed';
 }
 
-async function requestGemini(apiKey: string, model: string, prompt: string): Promise<Response> {
+async function requestGemini(apiKey: string, model: string, prompt: string, history: ChatTurn[] = []): Promise<Response> {
   return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: {
@@ -111,7 +112,7 @@ async function requestGemini(apiKey: string, model: string, prompt: string): Pro
       systemInstruction: {
         parts: [{ text: `You are OGas AI, a concise cooking-gas shopping assistant for Nigeria. Use ONLY the supplied live seller catalog for seller names, areas, prices, distances and delivery fees. Never invent sellers, prices, ratings, stock, delivery times or promises. You may calculate refill costs from catalog prices and show the calculation. A null delivery fee means the fee is unknown, not free. Mention that buyers should confirm the current price and delivery fee on the shop page. Recommend only catalog sellers and keep answers under 180 words. Never claim to place orders, take payments, change prices or issue rewards. Do not request passwords, PINs, OTPs or payment details. If the request is unrelated to LPG, briefly redirect to cooking gas help.` }],
       },
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      contents: [...history, { role: 'user', parts: [{ text: prompt }] }],
       generationConfig: { temperature: 0.2, maxOutputTokens: 400 },
     }),
     signal: AbortSignal.timeout(8_000),
@@ -128,6 +129,14 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const message = typeof body.message === 'string' ? body.message.trim().slice(0, 500) : '';
+    const history: ChatTurn[] = Array.isArray(body.history)
+      ? body.history.slice(-8).flatMap((turn: any) => {
+          if (!turn || !['user', 'assistant'].includes(turn.role) || typeof turn.text !== 'string') return [];
+          const text = turn.text.trim().slice(0, 500);
+          if (!text) return [];
+          return [{ role: turn.role === 'assistant' ? 'model' as const : 'user' as const, parts: [{ text }] }];
+        })
+      : [];
     if (message.length < 2) return json({ success: false, message: 'Tell us what cooking gas help you need.' }, 400);
 
     if (/smell gas|gas leak|leaking gas|gas is leaking/.test(message.toLowerCase())) {
@@ -207,11 +216,11 @@ export async function POST(req: NextRequest) {
 
       for (const [index, model] of models.entries()) {
         try {
-          let geminiResponse = await requestGemini(apiKey, model, prompt);
+          let geminiResponse = await requestGemini(apiKey, model, prompt, history);
           if (geminiResponse.status === 503 && index === 0) {
             await geminiResponse.text();
             await new Promise((resolve) => setTimeout(resolve, 400));
-            geminiResponse = await requestGemini(apiKey, model, prompt);
+            geminiResponse = await requestGemini(apiKey, model, prompt, history);
           }
           if (!geminiResponse.ok) {
             const details = await geminiResponse.text();
