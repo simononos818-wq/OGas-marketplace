@@ -184,8 +184,8 @@ export async function POST(req: NextRequest) {
     }
 
     const conversationText = [...history.filter((turn) => turn.role === 'user').map((turn) => turn.parts.map((part) => part.text).join(' ')), message].join(' ').slice(-4000);
-    const householdIntent = /\\b(gas|lpg|cylinder|refill|cook(ing)? gas|stove|burner)\\b|my gas (don|has) finish|gas don finish|need (to )?fill/i.test(conversationText);
-    const quantityMatch = conversationText.match(/\\b(0?\\.\\d+|\\d+(?:\\.\\d+)?)\\s*(kg|kilo(?:gram)?s?)\\b/i);
+    const householdIntent = /\b(gas|lpg|cylinder|refill|cook(ing)? gas|stove|burner)\b|my gas (don|has) finish|gas don finish|need (to )?fill/i.test(conversationText);
+    const quantityMatch = conversationText.match(/\b(0?\.\d+|\d+(?:\.\d+)?)\s*(kg|kilo(?:gram)?s?)\b/i);
     const requestedKg = quantityMatch ? Number(quantityMatch[1]) : null;
     const hasKnownArea = GAS_LOCATIONS.some((location) =>
       [location.name, ...location.searchTerms].some((term) => conversationText.toLowerCase().includes(term.toLowerCase()))
@@ -200,7 +200,7 @@ export async function POST(req: NextRequest) {
       return json({
         success: true,
         mode: 'guided-shopping',
-        answer: 'No problem. What size of gas do you want?\\n\\nSmall: 3kg\\nMedium: 6kg\\nLarge: 12.5kg\\n\\nYou can also tell me another size.',
+        answer: 'No problem. What size of gas do you want?\n\nSmall: 3kg\nMedium: 6kg\nLarge: 12.5kg\n\nYou can also tell me another size.',
         recommendations: [],
         aiStatus: 'guided-intake',
         quickReplies: ['3kg', '6kg', '12.5kg'],
