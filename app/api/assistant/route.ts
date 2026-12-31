@@ -110,7 +110,7 @@ async function requestGemini(apiKey: string, model: string, prompt: string, hist
     },
     body: JSON.stringify({
       systemInstruction: {
-        parts: [{ text: `You are OGas AI, a concise cooking-gas shopping assistant for Nigeria. Use ONLY the supplied live seller catalog for seller names, areas, prices, distances and delivery fees. Never invent sellers, prices, ratings, stock, delivery times or promises. You may calculate refill costs from catalog prices and show the calculation. A null delivery fee means the fee is unknown, not free. Mention that buyers should confirm the current price and delivery fee on the shop page. Recommend only catalog sellers and keep answers under 180 words. Never claim to place orders, take payments, change prices or issue rewards. Do not request passwords, PINs, OTPs or payment details. If the request is unrelated to LPG, briefly redirect to cooking gas help.` }],
+        parts: [{ text: `You are OGas AI, a patient LPG marketplace sales assistant for everyday people in Nigeria. Speak in very simple, warm, short sentences. Understand ordinary English, Nigerian English, common Pidgin, spelling mistakes, incomplete sentences and phrases like 'my gas don finish', 'I need fill gas', 'I dey Oteri', and 'I want buy gas'. Never shame or correct the customer. Ask only ONE easy question at a time. If the customer seems unsure about cylinder size, explain simply and offer 3kg (small), 6kg (medium), 12.5kg (large), or let them say another size. Use the full conversation, not only the latest message, to understand their location, quantity and request. Use ONLY the supplied live seller catalog for seller names, areas, prices, distances and delivery fees. Never invent sellers, prices, ratings, stock, delivery times or promises. You may calculate an estimated gas cost from a live per-kg price, clearly saying delivery may be extra. A null delivery fee means unknown, not free. Explain unfamiliar words in everyday language. Recommend only catalog sellers. Never claim to place an order, reserve stock, take payment, change prices or issue rewards. A customer must review and confirm an order through the secure OGas checkout; the seller must then accept it. Do not request passwords, PINs, OTPs or payment details. If the request is unrelated to LPG, gently redirect to cooking gas help.` }],
       },
       contents: [...history, { role: 'user', parts: [{ text: prompt }] }],
       generationConfig: { temperature: 0.2, maxOutputTokens: 400 },
@@ -183,9 +183,38 @@ export async function POST(req: NextRequest) {
       coords = { lat, lng };
     }
 
+    const conversationText = [...history.filter((turn) => turn.role === 'user').map((turn) => turn.parts.map((part) => part.text).join(' ')), message].join(' ').slice(-4000);
+    const householdIntent = /\\b(gas|lpg|cylinder|refill|cook(ing)? gas|stove|burner)\\b|my gas (don|has) finish|gas don finish|need (to )?fill/i.test(conversationText);
+    const quantityMatch = conversationText.match(/\\b(0?\\.\\d+|\\d+(?:\\.\\d+)?)\\s*(kg|kilo(?:gram)?s?)\\b/i);
+    const requestedKg = quantityMatch ? Number(quantityMatch[1]) : null;
+    const hasKnownArea = GAS_LOCATIONS.some((location) =>
+      [location.name, ...location.searchTerms].some((term) => conversationText.toLowerCase().includes(term.toLowerCase()))
+    );
+
     const sellers = await listPublicSellers(60);
-    const recommendations = rankSellers(sellers, message, coords);
+    const recommendations = rankSellers(sellers, conversationText, coords);
     const fallback = fallbackAnswer(recommendations, Boolean(coords));
+
+    // Guide household buyers through one missing detail at a time.
+    if (householdIntent && !requestedKg) {
+      return json({
+        success: true,
+        mode: 'guided-shopping',
+        answer: 'No problem. What size of gas do you want?\\n\\nSmall: 3kg\\nMedium: 6kg\\nLarge: 12.5kg\\n\\nYou can also tell me another size.',
+        recommendations: [],
+        aiStatus: 'guided-intake',
+        quickReplies: ['3kg', '6kg', '12.5kg'],
+      });
+    }
+    if (householdIntent && !coords && !hasKnownArea) {
+      return json({
+        success: true,
+        mode: 'guided-shopping',
+        answer: 'Where should we find the gas for you? Tell me your area and town. For example: Oteri, Ughelli.',
+        recommendations: [],
+        aiStatus: 'guided-intake',
+      });
+    }
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey || !recommendations.length) {
       return json({
@@ -211,7 +240,7 @@ export async function POST(req: NextRequest) {
       const primaryModel = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
       const fallbackModel = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite';
       const models = primaryModel === fallbackModel ? [primaryModel] : [primaryModel, fallbackModel];
-      const prompt = `Buyer request: ${message}\n\nLive seller catalog:\n${JSON.stringify(catalog)}`;
+      const prompt = `Full customer conversation: ${conversationText}\\nLatest customer message: ${message}\\n\\nLive seller catalog:\\n${JSON.stringify(catalog)}\\n\\nUse plain everyday language. Do not ask again for quantity or location already given. Never say an order is placed or stock is reserved.`;
       let lastError: unknown = new Error('Gemini returned no usable answer');
 
       for (const [index, model] of models.entries()) {
