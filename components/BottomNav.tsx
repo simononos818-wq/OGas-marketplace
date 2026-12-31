@@ -20,6 +20,7 @@ export default function BottomNav() {
 
   if (
     pathname?.startsWith('/login') ||
+    pathname?.startsWith('/assistant') ||
     pathname?.startsWith('/seller') ||   // Seller Studio is fullscreen — no buyer nav inside
     (pathname?.startsWith('/chat/') && pathname !== '/chat')
   ) {
