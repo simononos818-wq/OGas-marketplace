@@ -139,9 +139,9 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const bulkMatch = message.match(/\\b(\\d+(?:\\.\\d+)?)\\s*(metric\\s+tonnes?|tonnes?|tons?|mt)\\b/i);
-    const bulkWordMatch = message.match(/\\b(one|two|three|four|five)\\s+(tonnes?|tons?|mt)\\b/i);
-    if (bulkMatch || bulkWordMatch || /\\b(bulk lpg|bulk supply|tanker supply)\\b/i.test(message)) {
+    const bulkMatch = message.match(/\b(\d+(?:\.\d+)?)\s*(metric\s+tonnes?|tonnes?|tons?|mt)\b/i);
+    const bulkWordMatch = message.match(/\b(one|two|three|four|five)\s+(tonnes?|tons?|mt)\b/i);
+    if (bulkMatch || bulkWordMatch || /\b(bulk lpg|bulk supply|tanker supply)\b/i.test(message)) {
       const tonnes = bulkMatch ? Number(bulkMatch[1]) : bulkWordMatch ? ({ one: 1, two: 2, three: 3, four: 4, five: 5 } as Record<string, number>)[bulkWordMatch[1].toLowerCase()] : null;
       return json({
         success: true,

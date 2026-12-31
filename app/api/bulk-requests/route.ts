@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
     if (destination.length < 5) return response({ success: false, message: 'Enter the full gas plant or delivery destination.' }, 400);
     if (specification.length < 3) return response({ success: false, message: 'Please confirm the LPG specification.' }, 400);
     if (!/^[a-f0-9-]{20,80}$/i.test(idempotencyKey)) return response({ success: false, message: 'Invalid request reference. Refresh and try again.' }, 400);
-    if (deliveryDate && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(deliveryDate) || Number.isNaN(Date.parse(deliveryDate)))) return response({ success: false, message: 'Enter a valid delivery date.' }, 400);
+    if (deliveryDate && (!/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate) || Number.isNaN(Date.parse(deliveryDate)))) return response({ success: false, message: 'Enter a valid delivery date.' }, 400);
 
     const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
     const ipHash = createHash('sha256').update(ip).digest('hex').slice(0, 20);

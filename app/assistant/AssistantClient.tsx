@@ -21,7 +21,7 @@ type AssistantAction = {
 
 type AssistantResponse = {
   success: boolean;
-  mode?: 'safety' | 'guide' | 'live-data' | 'ai-live-data';
+  mode?: 'safety' | 'guide' | 'live-data' | 'ai-live-data' | 'bulk-intake';
   answer?: string;
   actions?: AssistantAction[];
   recommendations?: Seller[];
@@ -165,7 +165,7 @@ export default function AssistantClient() {
           <section aria-live="polite" className="mt-4 rounded-r-2xl border-l-[3px] border-[#12a5b0] bg-white p-4" style={{ boxShadow: '0 2px 8px rgba(20,30,50,.06)' }}>
             <div className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.12em] text-[#0a7f88]">
               {result.mode === 'safety' ? <ShieldCheck size={16} /> : <Sparkles size={16} />}
-              {result.mode === 'ai-live-data' ? 'Gemini answer + live OGas data' : result.mode === 'safety' ? 'Safety guidance' : result.mode === 'guide' ? 'OGas self-service guide' : 'Live-data recommendations'}
+              {result.mode === 'ai-live-data' ? 'Gemini answer + live OGas data' : result.mode === 'safety' ? 'Safety guidance' : result.mode === 'guide' ? 'OGas self-service guide' : result.mode === 'bulk-intake' ? 'Bulk LPG sourcing' : 'Live-data recommendations'}
             </div>
             <p className="mt-3 whitespace-pre-wrap text-[15px] leading-[1.7] text-[#263b5a]">{result.answer}</p>
             {result.actions && result.actions.length > 0 && (
