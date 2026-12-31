@@ -1,8 +1,8 @@
 'use client';
 
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Loader2, MapPin, MessageCircle, Navigation, Send, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, Loader2, MapPin, MessageCircle, Navigation, Send, ShieldCheck, Sparkles, Plus, Bot, User } from 'lucide-react';
 import { whatsappLink } from '@/lib/contact';
 
 type Seller = {
@@ -13,12 +13,7 @@ type Seller = {
   deliveryFee: number;
   distanceKm?: number;
 };
-
-type AssistantAction = {
-  label: string;
-  href: string;
-};
-
+type AssistantAction = { label: string; href: string };
 type AssistantResponse = {
   success: boolean;
   mode?: 'safety' | 'guide' | 'live-data' | 'ai-live-data' | 'bulk-intake';
@@ -28,30 +23,42 @@ type AssistantResponse = {
   notice?: string;
   message?: string;
 };
+type ChatMessage = {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  response?: AssistantResponse;
+};
 
 const PROMPTS = [
-  'How much is a 12.5kg refill near me?',
-  'Show me affordable verified sellers in Ughelli',
+  'I need 12.5kg cooking gas',
+  'Find affordable sellers near me',
   'How do I place my first order?',
-  'How do I register as a seller?',
-  'I need 2 tonnes of LPG delivered to my plant.',
+  'I need 2 tonnes of LPG for my plant',
 ];
-
 const SUPPORT_LINK = whatsappLink('Hello OGas support, I need help with the OGas AI assistant.');
 
 export default function AssistantClient() {
-  const [message, setMessage] = useState('');
+  const [draft, setDraft] = useState('');
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [locationStatus, setLocationStatus] = useState('Add location for closer matches');
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<AssistantResponse | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [error, setError] = useState('');
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+
   useEffect(() => {
     const initialQuery = new URLSearchParams(window.location.search).get('q');
-    if (initialQuery) setMessage(initialQuery.slice(0, 500));
+    if (initialQuery) setDraft(initialQuery.slice(0, 500));
     return () => abortRef.current?.abort();
   }, []);
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
+  }, [messages, loading]);
+
   const requestLocation = () => {
     if (!navigator.geolocation) {
       setLocationStatus('Location is not supported on this device');
@@ -68,9 +75,14 @@ export default function AssistantClient() {
     );
   };
 
-  const ask = async (event: FormEvent) => {
-    event.preventDefault();
-    if (message.trim().length < 2 || loading) return;
+  const ask = async (event?: FormEvent) => {
+    event?.preventDefault();
+    const question = draft.trim();
+    if (question.length < 2 || loading) return;
+    const previous = messages.slice(-8).map(({ role, text }) => ({ role, text }));
+    const userMessage: ChatMessage = { id: crypto.randomUUID(), role: 'user', text: question };
+    setMessages((current) => [...current, userMessage]);
+    setDraft('');
     setLoading(true);
     setError('');
     abortRef.current?.abort();
@@ -83,144 +95,136 @@ export default function AssistantClient() {
         headers: { 'Content-Type': 'application/json' },
         cache: 'no-store',
         signal: controller.signal,
-        body: JSON.stringify({ message: message.trim(), location: coords }),
+        body: JSON.stringify({ message: question, history: previous, location: coords }),
       });
       const data = await response.json() as AssistantResponse;
       if (!response.ok || !data.success) throw new Error(data.message || 'Please try again.');
-      setResult(data);
+      setMessages((current) => [...current, {
+        id: crypto.randomUUID(), role: 'assistant',
+        text: data.answer || 'I could not prepare an answer. Please try again.',
+        response: data,
+      }]);
     } catch (err: any) {
       const timedOut = err?.name === 'AbortError';
       setError(timedOut
-        ? 'The assistant took too long to answer. Please try again.'
-        : err?.message || 'The assistant is unavailable. Please try again.');
+        ? 'OGas AI took too long to answer. Please try again.'
+        : err?.message || 'OGas AI is temporarily unavailable. Please try again.');
     } finally {
       clearTimeout(timeout);
       if (abortRef.current === controller) abortRef.current = null;
       setLoading(false);
+      inputRef.current?.focus();
     }
   };
 
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      void ask();
+    }
+  };
+
+  const startNewChat = () => {
+    abortRef.current?.abort();
+    setMessages([]);
+    setDraft('');
+    setError('');
+    setLoading(false);
+    inputRef.current?.focus();
+  };
+
   return (
-    <div className="min-h-dvh bg-[#f4f6f8] pb-12 text-[#16305e]" style={{ maxWidth: 480, margin: '0 auto' }}>
-      <header className="px-5 pb-7 pt-6" style={{ background: 'linear-gradient(135deg, #16305e, #1e4078)' }}>
-        <Link href="/shops" className="inline-flex min-h-[44px] items-center text-[13px] font-bold text-[#2dd4c2]">← Browse OGas marketplace</Link>
-        <div className="mt-3 flex items-center gap-2 text-[12px] font-bold text-[#2dd4c2]">
-          <Sparkles size={17} /> OGAS AI + LIVE SELLER DATA
+    <div className="ogas-chat-thread flex min-h-dvh flex-col bg-[#f4f6f8] text-[#16305e]" style={{ maxWidth: 480, margin: '0 auto', height: '100dvh' }}>
+      <header className="z-10 shrink-0 px-4 pb-4 pt-4 text-white shadow-md" style={{ background: 'linear-gradient(135deg, #16305e, #1e4078)' }}>
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/15"><Sparkles size={21} className="text-[#2dd4c2]" /></div>
+          <div className="min-w-0 flex-1">
+            <div className="text-[16px] font-black">OGas AI</div>
+            <div className="text-[10px] text-[#c9d6e8]">Your LPG shopping and sourcing assistant</div>
+          </div>
+          <button type="button" onClick={startNewChat} aria-label="Start a new conversation" className="flex min-h-10 items-center gap-1.5 rounded-xl bg-white/12 px-3 text-[11px] font-bold text-white">
+            <Plus size={15} /> New chat
+          </button>
         </div>
-        <h1 className="mt-2 max-w-[390px] text-[30px] font-black leading-[1.12] text-white">How can OGas AI help you today?</h1>
-        <p className="mt-3 max-w-[420px] text-[15px] leading-relaxed text-[#c9d6e8]">Find verified LPG sellers, compare listed prices, or request bulk quotations for your plant. OGas uses real marketplace records—not invented suppliers or prices.</p>
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <Link href="/" className="text-[11px] font-bold text-[#2dd4c2]">← OGas marketplace</Link>
+          <span className="flex items-center gap-1 text-[10px] text-[#c9d6e8]"><span className="h-1.5 w-1.5 rounded-full bg-[#2dd4c2]" /> Live marketplace data when available</span>
+        </div>
       </header>
 
-      <main className="px-4 py-5">
-        <section aria-label="Ask OGas AI" aria-busy={loading} className="rounded-2xl bg-white p-4" style={{ boxShadow: '0 2px 8px rgba(20,30,50,.06)' }}>
-          <div className="flex flex-wrap gap-2" aria-label="Suggested questions">
-            {PROMPTS.map((prompt) => (
-              <button key={prompt} type="button" disabled={loading} onClick={() => { setMessage(prompt); setResult(null); setError(''); }} className="min-h-[44px] rounded-xl border border-[#c9d6e8] px-3 py-2 text-left text-[12px] font-bold text-[#16305e] transition-colors hover:border-[#12a5b0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#12a5b0] disabled:cursor-not-allowed disabled:opacity-50">
-                {prompt}
-              </button>
-            ))}
-          </div>
-
-          <form onSubmit={ask} className="mt-4">
-            <label htmlFor="gas-question" className="text-[12px] font-extrabold">Your question</label>
-            <textarea
-              id="gas-question"
-              value={message}
-              onChange={(event) => setMessage(event.target.value.slice(0, 500))}
-              placeholder="For example: I need gas for a 12.5kg cylinder in Warri"
-              rows={4}
-              maxLength={500}
-              required
-              className="mt-2 w-full resize-none rounded-xl border border-[#c9d6e8] bg-[#f4f6f8] p-3 text-[16px] leading-relaxed text-[#16305e] outline-none focus:border-[#12a5b0]"
-            />
-            <div className="mt-2 flex items-center justify-between gap-3">
-              <button type="button" onClick={requestLocation} className="flex min-h-[44px] flex-1 items-center gap-2 rounded-xl px-2 text-left text-[11px] font-bold text-[#0a7f88] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#12a5b0]">
-                <Navigation size={16} className="shrink-0" />
-                <span>{locationStatus}</span>
-              </button>
-              <span className="text-[11px] text-[#5b616b]">{message.length}/500</span>
-            </div>
-            <button type="submit" disabled={loading || message.trim().length < 2} className="mt-3 flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-[#0a7f88] px-4 text-[14px] font-extrabold text-white transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#16305e] disabled:cursor-not-allowed disabled:opacity-50">
-              {loading ? <Loader2 size={18} className="animate-spin" /> : <Send size={17} />}
-              {loading ? 'Finding your OGas answer…' : 'Ask OGas AI'}
-            </button>
-          </form>
-        </section>
-
-        {error && (
-          <div role="alert" className="mt-4 rounded-xl border border-[#e74c3c] bg-[#fff4f2] p-4 text-[14px] font-semibold text-[#9f2d20]">
-            <p>{error}</p>
-            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
-              <Link href="/shops" className="underline">Browse shops</Link>
-              <a href={SUPPORT_LINK} target="_blank" rel="noreferrer" className="underline">WhatsApp support</a>
-            </div>
-          </div>
-        )}
-
-        {result?.notice && (
-          <div role="status" className="mt-4 rounded-xl border border-[#d8a72d] bg-[#fff9e8] p-3 text-[13px] font-semibold leading-relaxed text-[#6b4b00]">
-            {result.notice}
-          </div>
-        )}
-
-        {result?.answer && (
-          <section aria-live="polite" className="mt-4 rounded-r-2xl border-l-[3px] border-[#12a5b0] bg-white p-4" style={{ boxShadow: '0 2px 8px rgba(20,30,50,.06)' }}>
-            <div className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.12em] text-[#0a7f88]">
-              {result.mode === 'safety' ? <ShieldCheck size={16} /> : <Sparkles size={16} />}
-              {result.mode === 'ai-live-data' ? 'Gemini answer + live OGas data' : result.mode === 'safety' ? 'Safety guidance' : result.mode === 'guide' ? 'OGas self-service guide' : result.mode === 'bulk-intake' ? 'Bulk LPG sourcing' : 'Live-data recommendations'}
-            </div>
-            <p className="mt-3 whitespace-pre-wrap text-[15px] leading-[1.7] text-[#263b5a]">{result.answer}</p>
-            {result.actions && result.actions.length > 0 && (
-              <div className="mt-4 grid gap-2" aria-label="Next steps">
-                {result.actions.map((action) => (
-                  <Link key={action.href} href={action.href} className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#16305e] px-4 text-[13px] font-extrabold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#12a5b0]">
-                    {action.label} <ArrowRight size={15} />
-                  </Link>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        {result?.recommendations && result.recommendations.length > 0 && (
-          <section className="mt-5" aria-label="Recommended verified sellers">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-[17px] font-extrabold">Top live matches</h2>
-              <span className="text-[11px] font-bold text-[#5b616b]">Confirm on shop page</span>
-            </div>
-            <div className="space-y-3">
-              {result.recommendations.map((seller) => (
-                <article key={seller.id} className="rounded-2xl bg-white p-4" style={{ boxShadow: '0 2px 8px rgba(20,30,50,.06)' }}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <ShieldCheck size={17} color="#0fa958" />
-                        <h3 className="truncate text-[16px] font-extrabold">{seller.businessName}</h3>
-                      </div>
-                      <p className="mt-1 flex items-start gap-1 text-[12px] leading-relaxed text-[#5b616b]"><MapPin size={13} className="mt-0.5 shrink-0" />{seller.area}</p>
-                      <p className="mt-1 text-[11px] font-semibold text-[#5b616b]">
-                        {seller.distanceKm != null ? `${seller.distanceKm < 1 ? `${Math.round(seller.distanceKm * 1000)}m` : `${seller.distanceKm.toFixed(1)}km`} away • ` : ''}
-                        {seller.deliveryFee > 0 ? `Delivery from ₦${seller.deliveryFee.toLocaleString()}` : 'Delivery fee confirmed at checkout'}
-                      </p>
-                    </div>
-                    <p className="shrink-0 text-right text-[18px] font-black">₦{seller.pricePerKg.toLocaleString()}<span className="block text-[11px] font-semibold text-[#5b616b]">per kg</span></p>
-                  </div>
-                  <Link href={`/buy/${seller.id}`} className="mt-4 flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#16305e] px-4 text-[13px] font-extrabold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#12a5b0]">
-                    View shop and order <ArrowRight size={15} />
-                  </Link>
-                </article>
+      <main ref={listRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4" aria-live="polite">
+        {messages.length === 0 && (
+          <div className="mx-auto mt-5 max-w-sm">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#dff5f2] text-[#087f79]"><Bot size={28} /></div>
+            <h1 className="mt-4 text-center text-[23px] font-black">Hello! I’m OGas AI.</h1>
+            <p className="mx-auto mt-2 max-w-[320px] text-center text-[13px] leading-relaxed text-[#5b6574]">Tell me what you need in your own words. I can help find cooking gas sellers, estimate refill costs, explain how OGas works, or register a bulk LPG sourcing request.</p>
+            <div className="mt-5 grid gap-2">
+              {PROMPTS.map((prompt) => (
+                <button key={prompt} type="button" disabled={loading} onClick={() => setDraft(prompt)} className="flex min-h-12 items-center justify-between rounded-2xl border border-[#dce4ed] bg-white px-4 py-3 text-left text-[12px] font-bold shadow-sm disabled:opacity-50">
+                  {prompt}<ArrowRight size={15} className="shrink-0 text-[#0a7f88]" />
+                </button>
               ))}
             </div>
-          </section>
+          </div>
         )}
 
-        <div className="mt-5 text-center">
-          <a href={SUPPORT_LINK} target="_blank" rel="noreferrer" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-[13px] font-extrabold text-[#16305e] underline decoration-[#12a5b0] decoration-2 underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#12a5b0]">
-            <MessageCircle size={17} /> Need a person? WhatsApp OGas
-          </a>
-          <p className="mt-2 text-[12px] leading-relaxed text-[#5b616b]">AI can make mistakes. Seller names, prices and delivery details should always be confirmed on the live shop page before payment. Never share your password, PIN or OTP with the assistant.</p>
-        </div>
+        {messages.map((message) => (
+          <div key={message.id} className={`flex items-start gap-2 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+            {message.role === 'assistant' && <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#dff5f2] text-[#087f79]"><Sparkles size={16} /></div>}
+            <div className={`min-w-0 max-w-[88%] rounded-2xl px-4 py-3 shadow-sm ${message.role === 'user' ? 'rounded-br-md bg-[#16305e] text-white' : 'rounded-bl-md border border-[#e8edf2] bg-white text-[#263b5a]'}`}>
+              <div className={`mb-1 flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-wider ${message.role === 'user' ? 'text-white/65' : 'text-[#0a7f88]'}`}>
+                {message.role === 'user' ? <><User size={11} /> You</> : <><Sparkles size={11} /> OGas AI</>}
+              </div>
+              <p className="whitespace-pre-wrap text-[13px] leading-[1.65]">{message.text}</p>
+              {message.response?.notice && <p className="mt-3 rounded-xl bg-[#fff8e8] p-2.5 text-[11px] leading-relaxed text-[#765500]">{message.response.notice}</p>}
+              {message.response?.actions && message.response.actions.length > 0 && (
+                <div className="mt-3 grid gap-2">
+                  {message.response.actions.map((action) => (
+                    <Link key={action.href} href={action.href} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#16305e] px-3 text-[11px] font-extrabold text-white">
+                      {action.label}<ArrowRight size={14} />
+                    </Link>
+                  ))}
+                </div>
+              )}
+              {message.response?.recommendations && message.response.recommendations.length > 0 && (
+                <div className="mt-3 space-y-2">
+                  {message.response.recommendations.map((seller) => (
+                    <article key={seller.id} className="rounded-xl border border-[#e5ebf1] bg-[#f8fafc] p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1 text-[12px] font-extrabold"><ShieldCheck size={14} className="shrink-0 text-[#0a9b60]" />{seller.businessName}</div>
+                          <p className="mt-1 flex items-start gap-1 text-[10px] text-[#657184]"><MapPin size={11} className="mt-0.5 shrink-0" />{seller.area}</p>
+                          <p className="mt-1 text-[10px] text-[#657184]">{seller.distanceKm != null ? `${seller.distanceKm < 1 ? `${Math.round(seller.distanceKm * 1000)}m` : `${seller.distanceKm.toFixed(1)}km`} away · ` : ''}{seller.deliveryFee > 0 ? `Delivery from ₦${seller.deliveryFee.toLocaleString()}` : 'Delivery fee confirmed at checkout'}</p>
+                        </div>
+                        <p className="shrink-0 text-right text-[15px] font-black">₦{seller.pricePerKg.toLocaleString()}<span className="block text-[9px] font-semibold text-[#657184]">per kg</span></p>
+                      </div>
+                      <Link href={`/buy/${seller.id}`} className="mt-3 flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#16305e] px-3 text-[11px] font-extrabold text-white">View shop and order <ArrowRight size={13} /></Link>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+            {message.role === 'user' && <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#16305e] text-white"><User size={15} /></div>}
+          </div>
+        ))}
+
+        {loading && (
+          <div className="flex items-start gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#dff5f2] text-[#087f79]"><Sparkles size={16} /></div>
+            <div className="rounded-2xl rounded-bl-md border border-[#e8edf2] bg-white px-4 py-3 text-[12px] text-[#657184] shadow-sm"><span className="flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> OGas AI is thinking…</span></div>
+          </div>
+        )}
+        {error && <div role="alert" className="mx-2 rounded-xl border border-[#f1c5bf] bg-[#fff4f2] p-3 text-[12px] font-semibold text-[#9f2d20]">{error} <a href={SUPPORT_LINK} target="_blank" rel="noreferrer" className="ml-1 underline">Contact support</a></div>}
       </main>
+
+      <footer className="shrink-0 border-t border-[#e4e9ef] bg-white px-3 pb-3 pt-2" style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>
+        <button type="button" onClick={requestLocation} className="mb-2 flex min-h-8 items-center gap-1.5 px-1 text-left text-[10px] font-semibold text-[#0a7f88]"><Navigation size={13} />{locationStatus}</button>
+        <form onSubmit={ask} className="flex items-end gap-2 rounded-2xl border border-[#dce4ed] bg-[#f7f9fb] p-2 focus-within:border-[#12a5b0]">
+          <textarea ref={inputRef} value={draft} onChange={(event) => setDraft(event.target.value.slice(0, 500))} onKeyDown={handleKeyDown} placeholder="Message OGas AI…" rows={1} maxLength={500} aria-label="Message OGas AI" className="max-h-28 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-[16px] leading-relaxed text-[#16305e] outline-none placeholder:text-[#8b96a5]" />
+          <button type="submit" disabled={loading || draft.trim().length < 2} aria-label="Send message" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#087f79] text-white disabled:opacity-40"><Send size={17} /></button>
+        </form>
+        <p className="mt-2 text-center text-[9px] text-[#8b96a5]">Never share your password, PIN or OTP with OGas AI. Confirm seller details before payment.</p>
+      </footer>
     </div>
   );
 }
