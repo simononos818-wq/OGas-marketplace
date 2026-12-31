@@ -12,7 +12,7 @@ async function adminUser(req: NextRequest) {
   if (!user) return null;
   const profile = await adminDb.collection('users').doc(user.uid).get();
   if (profile.data()?.role === 'admin') return user;
-  const token = (req.headers.get('authorization') || '').replace(/^Bearer\\s+/i, '');
+  const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   if (!token || !ADMIN_EMAILS.includes(user.email || '')) return null;
   try {
     const decoded = await adminAuth.verifyIdToken(token);
