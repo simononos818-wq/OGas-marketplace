@@ -34,6 +34,7 @@ const PROMPTS = [
   'Show me affordable verified sellers in Ughelli',
   'How do I place my first order?',
   'How do I register as a seller?',
+  'I need 2 tonnes of LPG delivered to my plant.',
 ];
 
 const SUPPORT_LINK = whatsappLink('Hello OGas support, I need help with the OGas AI assistant.');
@@ -100,12 +101,12 @@ export default function AssistantClient() {
   return (
     <div className="min-h-dvh bg-[#f4f6f8] pb-12 text-[#16305e]" style={{ maxWidth: 480, margin: '0 auto' }}>
       <header className="px-5 pb-7 pt-6" style={{ background: 'linear-gradient(135deg, #16305e, #1e4078)' }}>
-        <Link href="/" className="inline-flex min-h-[44px] items-center text-[13px] font-bold text-[#2dd4c2]">← OGas marketplace</Link>
+        <Link href="/shops" className="inline-flex min-h-[44px] items-center text-[13px] font-bold text-[#2dd4c2]">← Browse OGas marketplace</Link>
         <div className="mt-3 flex items-center gap-2 text-[12px] font-bold text-[#2dd4c2]">
           <Sparkles size={17} /> OGAS AI + LIVE SELLER DATA
         </div>
         <h1 className="mt-2 max-w-[390px] text-[30px] font-black leading-[1.12] text-white">How can OGas AI help you today?</h1>
-        <p className="mt-3 max-w-[420px] text-[15px] leading-relaxed text-[#c9d6e8]">Get clear steps for buying, orders and seller registration, or compare verified sellers with live OGas prices—never invented listings.</p>
+        <p className="mt-3 max-w-[420px] text-[15px] leading-relaxed text-[#c9d6e8]">Find verified LPG sellers, compare listed prices, or request bulk quotations for your plant. OGas uses real marketplace records—not invented suppliers or prices.</p>
       </header>
 
       <main className="px-4 py-5">

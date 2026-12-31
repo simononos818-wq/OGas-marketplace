@@ -109,6 +109,18 @@ export default function HomePage() {
       </header>
 
       <main className="px-3 pt-3">
+        <section className="mb-3 rounded-2xl p-4 text-white" style={{ background: 'linear-gradient(135deg, #087653, #0a7f88)', boxShadow: '0 6px 18px rgba(8,118,83,.18)' }}>
+          <div className="flex items-center gap-2 text-[11px] font-extrabold tracking-wider text-white/80"><Sparkles size={15} /> OGAS AI MARKETPLACE</div>
+          <h1 className="mt-2 text-[23px] font-black leading-tight">Tell OGas what you need.</h1>
+          <p className="mt-1 text-[12px] leading-relaxed text-white/85">From a 1kg refill to tonnes of LPG for your plant, find the right verified business through one conversation.</p>
+          <Link href="/assistant" className="mt-3 flex min-h-[48px] items-center justify-between rounded-xl bg-white px-4 text-[13px] font-extrabold text-[#087653]">
+            <span>Ask OGas AI</span><Sparkles size={17} />
+          </Link>
+          <div className="mt-2 flex gap-2">
+            <Link href="/assistant" className="flex-1 rounded-lg bg-white/15 px-3 py-2 text-center text-[11px] font-bold text-white">Find cooking gas</Link>
+            <Link href="/bulk-request" className="flex-1 rounded-lg bg-white/15 px-3 py-2 text-center text-[11px] font-bold text-white">Source bulk LPG</Link>
+          </div>
+        </section>
 
         {/* ===== LOCATION GATE ===== */}
         {gated && (

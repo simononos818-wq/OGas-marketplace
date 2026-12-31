@@ -139,6 +139,20 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    const bulkMatch = message.match(/\\b(\\d+(?:\\.\\d+)?)\\s*(metric\\s+tonnes?|tonnes?|tons?|mt)\\b/i);
+    const bulkWordMatch = message.match(/\\b(one|two|three|four|five)\\s+(tonnes?|tons?|mt)\\b/i);
+    if (bulkMatch || bulkWordMatch || /\\b(bulk lpg|bulk supply|tanker supply)\\b/i.test(message)) {
+      const tonnes = bulkMatch ? Number(bulkMatch[1]) : bulkWordMatch ? ({ one: 1, two: 2, three: 3, four: 4, five: 5 } as Record<string, number>)[bulkWordMatch[1].toLowerCase()] : null;
+      return json({
+        success: true,
+        mode: 'bulk-intake',
+        answer: tonnes ? `I can help source ${tonnes} metric tonne(s) of LPG. Submit the plant destination and delivery requirements so OGas can register a sourcing request and arrange supplier quotations. Supplier prices and availability are confirmed separately.` : 'I can help with bulk LPG sourcing. Tell me the required quantity in metric tonnes and the delivery destination.',
+        actions: [{ label: 'Create bulk LPG sourcing request', href: '/bulk-request' }],
+        recommendations: [],
+        aiStatus: 'request-intake',
+      });
+    }
+
     const guide = getAssistantGuide(message);
     if (guide) {
       return json({
