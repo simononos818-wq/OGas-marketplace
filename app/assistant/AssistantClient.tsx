@@ -47,9 +47,11 @@ export default function AssistantClient() {
   const [result, setResult] = useState<AssistantResponse | null>(null);
   const [error, setError] = useState('');
   const abortRef = useRef<AbortController | null>(null);
-
-  useEffect(() => {\n    const initialQuery = new URLSearchParams(window.location.search).get('q');\n    if (initialQuery) setMessage(initialQuery.slice(0, 500));\n    return () => abortRef.current?.abort();\n  }, []);
-
+  useEffect(() => {
+    const initialQuery = new URLSearchParams(window.location.search).get('q');
+    if (initialQuery) setMessage(initialQuery.slice(0, 500));
+    return () => abortRef.current?.abort();
+  }, []);
   const requestLocation = () => {
     if (!navigator.geolocation) {
       setLocationStatus('Location is not supported on this device');
