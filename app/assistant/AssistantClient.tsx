@@ -16,11 +16,12 @@ type Seller = {
 type AssistantAction = { label: string; href: string };
 type AssistantResponse = {
   success: boolean;
-  mode?: 'safety' | 'guide' | 'live-data' | 'ai-live-data' | 'bulk-intake';
+  mode?: 'safety' | 'guide' | 'live-data' | 'ai-live-data' | 'bulk-intake' | 'guided-shopping';
   answer?: string;
   actions?: AssistantAction[];
   recommendations?: Seller[];
   notice?: string;
+  quickReplies?: string[];
   message?: string;
 };
 type ChatMessage = {
@@ -75,9 +76,9 @@ export default function AssistantClient() {
     );
   };
 
-  const ask = async (event?: FormEvent) => {
+  const ask = async (event?: FormEvent, suggestedQuestion?: string) => {
     event?.preventDefault();
-    const question = draft.trim();
+    const question = (suggestedQuestion ?? draft).trim();
     if (question.length < 2 || loading) return;
     const previous = messages.slice(-8).map(({ role, text }) => ({ role, text }));
     const userMessage: ChatMessage = { id: crypto.randomUUID(), role: 'user', text: question };
@@ -177,6 +178,15 @@ export default function AssistantClient() {
               </div>
               <p className="whitespace-pre-wrap text-[13px] leading-[1.65]">{message.text}</p>
               {message.response?.notice && <p className="mt-3 rounded-xl bg-[#fff8e8] p-2.5 text-[11px] leading-relaxed text-[#765500]">{message.response.notice}</p>}
+              {message.response?.quickReplies && message.response.quickReplies.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {message.response.quickReplies.map((reply) => (
+                    <button key={reply} type="button" disabled={loading} onClick={() => void ask(undefined, reply)} className="min-h-10 rounded-full border border-[#0a8d85] bg-[#e9f8f6] px-4 text-[12px] font-extrabold text-[#087f79] disabled:opacity-50">
+                      {reply}
+                    </button>
+                  ))}
+                </div>
+              )}
               {message.response?.actions && message.response.actions.length > 0 && (
                 <div className="mt-3 grid gap-2">
                   {message.response.actions.map((action) => (
