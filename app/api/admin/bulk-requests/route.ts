@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { adminDb } from '@/lib/firebase-admin';
+import { adminDb, adminAuth } from '@/lib/firebase-admin';
 import { requireUser } from '@/lib/require-user';
 
 export const runtime = 'nodejs';
@@ -10,9 +10,16 @@ const STATUSES = new Set(['sourcing_required', 'reviewing', 'quotation_requested
 async function adminUser(req: NextRequest) {
   const user = await requireUser(req);
   if (!user) return null;
-  if (ADMIN_EMAILS.includes(user.email || '')) return user;
-  const snap = await adminDb.collection('users').doc(user.uid).get();
-  return snap.data()?.role === 'admin' ? user : null;
+  const profile = await adminDb.collection('users').doc(user.uid).get();
+  if (profile.data()?.role === 'admin') return user;
+  const token = (req.headers.get('authorization') || '').replace(/^Bearer\\s+/i, '');
+  if (!token || !ADMIN_EMAILS.includes(user.email || '')) return null;
+  try {
+    const decoded = await adminAuth.verifyIdToken(token);
+    return decoded.email_verified === true && ADMIN_EMAILS.includes(decoded.email || '') ? user : null;
+  } catch {
+    return null;
+  }
 }
 function json(body: Record<string, unknown>, status = 200) {
   return NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
