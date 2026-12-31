@@ -113,9 +113,10 @@ export default function HomePage() {
           <div className="flex items-center gap-2 text-[11px] font-extrabold tracking-wider text-white/80"><Sparkles size={15} /> OGAS AI MARKETPLACE</div>
           <h1 className="mt-2 text-[23px] font-black leading-tight">Tell OGas what you need.</h1>
           <p className="mt-1 text-[12px] leading-relaxed text-white/85">From a 1kg refill to tonnes of LPG for your plant, find the right verified business through one conversation.</p>
-          <form action="/assistant" method="get" className="mt-3 flex min-h-[48px] items-center rounded-xl bg-white p-1.5 pl-3">\n            <input name="q" maxLength={500} placeholder="I need 12.5kg gas near me..." className="min-w-0 flex-1 bg-transparent text-[12px] text-[#16305e] outline-none placeholder:text-slate-400" aria-label="Ask OGas what LPG you need"/>\n            <button type="submit" className="flex min-h-10 items-center gap-1.5 rounded-lg bg-[#087653] px-3 text-[12px] font-extrabold text-white">Ask <Sparkles size={14}/></button>\n          </form>\n          <Link href="/assistant" className="mt-2 flex min-h-[38px] items-center justify-center text-[11px] font-bold text-white underline underline-offset-4">Open full OGas AI assistant</Link>\n          <div className="hidden">
-            <span>Ask OGas AI</span><Sparkles size={17} />
-          </Link>
+          <form action="/assistant" method="get" className="mt-3 flex min-h-[48px] items-center rounded-xl bg-white p-1.5 pl-3">
+            <input name="q" maxLength={500} placeholder="I need 12.5kg gas near me..." className="min-w-0 flex-1 bg-transparent text-[12px] text-[#16305e] outline-none placeholder:text-slate-400" aria-label="Ask OGas what LPG you need"/>
+            <button type="submit" className="flex min-h-10 items-center gap-1.5 rounded-lg bg-[#087653] px-3 text-[12px] font-extrabold text-white">Ask <Sparkles size={14}/></button>
+          </form>
           <div className="mt-2 flex gap-2">
             <Link href="/assistant" className="flex-1 rounded-lg bg-white/15 px-3 py-2 text-center text-[11px] font-bold text-white">Find cooking gas</Link>
             <Link href="/bulk-request" className="flex-1 rounded-lg bg-white/15 px-3 py-2 text-center text-[11px] font-bold text-white">Source bulk LPG</Link>
