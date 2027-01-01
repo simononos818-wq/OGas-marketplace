@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
     update.kgDelivered = kg;
     update.weighedAt = now;
     update.deliveredAt = now;
-    update.autoCompleteAt = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+    // No seller auto-completion: after 24 hours without buyer confirmation or\n    // Door Code release, this order becomes eligible for manual review.\n    update.escrowReviewDueAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);\n    update.escrowReviewRequired = false;\n    update.escrowReviewStatus = 'waiting_for_buyer_or_door_code';
   }
 
   await snap.ref.update(update);
