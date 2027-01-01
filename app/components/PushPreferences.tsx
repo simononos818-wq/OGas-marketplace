@@ -12,7 +12,7 @@ export default function PushPreferences() {
       if (marketing && await Notification.requestPermission() !== 'granted') throw new Error('Notification permission was not granted.');
       const key = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
       if (!key) throw new Error('Push is not configured yet.');
-      const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
+      const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {scope:'/push/'});
       const token = await getToken(getMessaging(), {vapidKey:key, serviceWorkerRegistration:registration});
       if (!token) throw new Error('No device token available.');
       const res = await fetch('/api/push/register',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await user.getIdToken()},body:JSON.stringify({token,marketing})});
