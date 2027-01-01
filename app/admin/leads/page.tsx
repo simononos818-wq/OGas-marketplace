@@ -9,6 +9,7 @@ import { ArrowLeft, Building2, RefreshCw, ShieldCheck, Phone, Mail, MapPin, Save
 
 type Lead = {
   id: string;
+  leadType: string;
   businessType: string;
   businessName: string;
   contactName: string;
@@ -107,7 +108,7 @@ export default function AdminLeadsPage() {
           <div>
             <Link href="/admin/sellers" className="inline-flex items-center gap-2 text-xs font-bold text-[#0a7f88]"><ArrowLeft size={15}/> Seller approval</Link>
             <h1 className="mt-2 text-2xl font-black">OGas partner leads</h1>
-            <p className="mt-1 text-sm text-slate-600">Supplier and business partnership enquiries submitted through the homepage.</p>
+            <p className="mt-1 text-sm text-slate-600">Prospective sellers, suppliers and business partners who submitted interest through the homepage.</p>
           </div>
           <button onClick={() => void load()} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-white px-3 text-sm font-bold shadow-sm"><RefreshCw size={15}/> Refresh</button>
         </header>
@@ -135,7 +136,7 @@ export default function AdminLeadsPage() {
             <article key={lead.id} className="rounded-2xl bg-white p-4 shadow-sm">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#0a7f88]"><Building2 size={15}/>{TYPE_LABELS[lead.businessType] || lead.businessType}</div>
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#0a7f88]"><Building2 size={15}/>{lead.leadType === 'seller_interest' ? 'Prospective OGas seller' : (TYPE_LABELS[lead.businessType] || lead.businessType)}</div>
                   <h2 className="mt-1 text-lg font-black">{lead.businessName}</h2>
                   <p className="text-sm text-slate-600">Contact: {lead.contactName}</p>
                 </div>
@@ -161,7 +162,7 @@ export default function AdminLeadsPage() {
           {!visible.length && <div className="rounded-2xl bg-white p-8 text-center text-sm text-slate-500"><ShieldCheck size={28} className="mx-auto mb-2 text-[#0a7f88]"/>No leads in this view yet.</div>}
         </section>
         <footer className="mt-8 rounded-2xl bg-[#16305e] p-4 text-sm text-white">
-          Seller applications and seller verification are managed separately. <Link href="/admin/sellers" className="font-extrabold underline">Open seller approval dashboard</Link>.
+          Seller applications and final verification are managed separately. <Link href="/admin/sellers" className="font-extrabold underline">Open seller approval dashboard</Link> to inspect submitted shop evidence and approve or reject sellers.
         </footer>
       </div>
     </main>
