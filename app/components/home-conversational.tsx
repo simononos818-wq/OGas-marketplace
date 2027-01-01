@@ -43,6 +43,10 @@ export default function HomeConversational() {
   const [leadSending, setLeadSending] = useState(false);
   const [leadMessage, setLeadMessage] = useState('');
   const [leadError, setLeadError] = useState('');
+  const [sellerInterest, setSellerInterest] = useState({ businessName: '', contactName: '', phone: '', location: '' });
+  const [sellerInterestSending, setSellerInterestSending] = useState(false);
+  const [sellerInterestMessage, setSellerInterestMessage] = useState('');
+  const [sellerInterestError, setSellerInterestError] = useState('');
 
   const chooseAudience = (choice: Audience) => {
     setAudience(choice);
@@ -50,6 +54,28 @@ export default function HomeConversational() {
     setNotice('');
     setMatches([]);
     setError('');
+  };
+
+  const submitSellerInterest = async (event: FormEvent) => {
+    event.preventDefault();
+    if (sellerInterestSending) return;
+    setSellerInterestSending(true);
+    setSellerInterestError('');
+    setSellerInterestMessage('');
+    try {
+      const response = await fetch('/api/partner-leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ leadType: 'seller_interest', businessType: 'retailer', ...sellerInterest }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || 'We could not save your details.');
+      setSellerInterestMessage('Thank you. OGas has received your seller interest. Continue to full registration when you are ready.');
+    } catch (err) {
+      setSellerInterestError(err instanceof Error ? err.message : 'Submission failed. Please try again.');
+    } finally {
+      setSellerInterestSending(false);
+    }
   };
 
   const submitSupplierLead = async (event: FormEvent) => {
@@ -62,7 +88,7 @@ export default function HomeConversational() {
       const response = await fetch('/api/partner-leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(leadForm),
+        body: JSON.stringify({ leadType: 'supplier_partner', ...leadForm }),
       });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || 'We could not submit your details.');
@@ -193,9 +219,20 @@ export default function HomeConversational() {
         <section className="mt-4 rounded-3xl bg-white p-4 shadow-sm">
           <p className="text-xs font-extrabold uppercase tracking-wide text-[#0a7f88]">Become an OGas seller</p>
           <h2 className="mt-2 text-xl font-black">Bring your gas shop onto OGas.</h2>
-          <p className="mt-2 text-sm leading-relaxed text-[#64748b]">Create your seller profile, add your shop location and submit your details for review. Your shop is not marked verified until OGas completes its checks.</p>
-          <Link href="/seller/register" className="mt-4 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#16305e] px-4 text-sm font-extrabold text-white">Start seller registration <ArrowRight size={16}/></Link>
-          <p className="mt-3 text-xs text-slate-500">Already registered? <Link href="/seller/dashboard" className="font-bold underline">Open seller dashboard</Link>.</p>
+          <p className="mt-2 text-sm leading-relaxed text-[#64748b]">Leave your details and our team can follow up. You can also proceed straight to full seller registration. Your shop is not verified until OGas completes its checks.</p>
+          {sellerInterestMessage ? (
+            <div className="mt-4 rounded-2xl bg-[#e8f7f2] p-4 text-sm font-semibold text-[#166534]" role="status">{sellerInterestMessage}</div>
+          ) : (
+            <form onSubmit={submitSellerInterest} className="mt-4 space-y-3">
+              <input required maxLength={120} value={sellerInterest.businessName} onChange={(e) => setSellerInterest({ ...sellerInterest, businessName: e.target.value })} placeholder="Gas shop / business name" className="min-h-12 w-full rounded-xl border border-slate-200 px-3 text-sm"/>
+              <input required maxLength={100} value={sellerInterest.contactName} onChange={(e) => setSellerInterest({ ...sellerInterest, contactName: e.target.value })} placeholder="Your name" className="min-h-12 w-full rounded-xl border border-slate-200 px-3 text-sm"/>
+              <input required maxLength={30} type="tel" value={sellerInterest.phone} onChange={(e) => setSellerInterest({ ...sellerInterest, phone: e.target.value })} placeholder="Phone / WhatsApp number" className="min-h-12 w-full rounded-xl border border-slate-200 px-3 text-sm"/>
+              <input required maxLength={120} value={sellerInterest.location} onChange={(e) => setSellerInterest({ ...sellerInterest, location: e.target.value })} placeholder="Shop location (town, state)" className="min-h-12 w-full rounded-xl border border-slate-200 px-3 text-sm"/>
+              {sellerInterestError && <p role="alert" className="text-sm font-semibold text-red-700">{sellerInterestError}</p>}
+              <button type="submit" disabled={sellerInterestSending} className="min-h-12 w-full rounded-xl bg-[#0a7f88] px-4 text-sm font-extrabold text-white disabled:opacity-50">{sellerInterestSending ? 'Sending…' : 'Ask OGas to contact me'}</button>
+            </form>
+          )}
+          <Link href="/seller/register" className="mt-3 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#16305e] px-4 text-sm font-extrabold text-white">Continue to full seller registration <ArrowRight size={16}/></Link>
           <button type="button" onClick={() => chooseAudience(null)} className="mt-4 min-h-10 text-xs font-bold text-[#64748b] underline">Back to main choices</button>
         </section>
       )}
