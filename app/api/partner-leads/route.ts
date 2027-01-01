@@ -43,6 +43,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => ({}));
     // Honeypot: bots fill this hidden field; silently accept without storing.
     if (clean(body.website, 200)) return NextResponse.json({ success: true });
+    const leadType = clean(body.leadType, 40) || 'supplier_partner';
     const businessType = clean(body.businessType, 60);
     const businessName = clean(body.businessName, 120);
     const contactName = clean(body.contactName, 100);
@@ -51,7 +52,8 @@ export async function POST(req: NextRequest) {
     const email = clean(body.email, 160);
     const message = clean(body.message, 1000);
 
-    if (!['lpg_plant', 'depot', 'distributor', 'cylinder_supplier', 'logistics', 'finance', 'other'].includes(businessType)) {
+    const validSupplierTypes = ['lpg_plant', 'depot', 'distributor', 'cylinder_supplier', 'logistics', 'finance', 'other'];
+    if (!['supplier_partner', 'seller_interest'].includes(leadType) || (leadType === 'supplier_partner' && !validSupplierTypes.includes(businessType)) || (leadType === 'seller_interest' && businessType !== 'retailer')) {
       return NextResponse.json({ success: false, message: 'Choose the type of business you represent.' }, { status: 400 });
     }
     if (businessName.length < 2 || contactName.length < 2 || phone.replace(/\D/g, '').length < 10 || location.length < 2) {
@@ -62,7 +64,7 @@ export async function POST(req: NextRequest) {
     }
 
     const ref = await adminDb.collection('partnerLeads').add({
-      leadType: 'supplier_partner',
+      leadType,
       businessType,
       businessName,
       contactName,
