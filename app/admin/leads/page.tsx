@@ -143,8 +143,11 @@ export default function AdminLeadsPage() {
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold">{STATUSES.find(([v]) => v === lead.status)?.[1] || lead.status}</span>
               </div>
               <div className="mt-3 grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
-                <p className="flex items-center gap-2"><Phone size={14}/>{lead.phone}</p>
-                {lead.email && <p className="flex items-center gap-2"><Mail size={14}/>{lead.email}</p>}
+                <div className="flex flex-wrap items-center gap-3">
+                  <a href={`tel:${lead.phone}`} className="inline-flex items-center gap-2 font-semibold text-[#0a7f88]"><Phone size={14}/>{lead.phone}</a>
+                  <a href={`https://wa.me/${lead.phone.replace(/\\D/g, '').replace(/^0/, '234')}`} target="_blank" rel="noreferrer" className="text-xs font-extrabold text-[#0a7f88] underline">WhatsApp</a>
+                </div>
+                {lead.email && <a href={`mailto:${lead.email}`} className="flex items-center gap-2 font-semibold text-[#0a7f88]"><Mail size={14}/>{lead.email}</a>}
                 <p className="flex items-center gap-2 sm:col-span-2"><MapPin size={14}/>{lead.location}</p>
               </div>
               {lead.message && <p className="mt-3 rounded-xl bg-slate-50 p-3 text-sm leading-relaxed text-slate-700">{lead.message}</p>}
