@@ -32,7 +32,7 @@ async function isAdmin(req: NextRequest) {
 }
 
 function clean(value: unknown, max: number) {
-  return typeof value === 'string' ? value.trim().replace(/[\\u0000-\\u001f\\u007f]/g, '').slice(0, max) : '';
+  return typeof value === 'string' ? value.trim().replace(/[\u0000-\u001f\u007f]/g, '').slice(0, max) : '';
 }
 
 export async function POST(req: NextRequest) {
@@ -54,10 +54,10 @@ export async function POST(req: NextRequest) {
     if (!['lpg_plant', 'depot', 'distributor', 'cylinder_supplier', 'logistics', 'finance', 'other'].includes(businessType)) {
       return NextResponse.json({ success: false, message: 'Choose the type of business you represent.' }, { status: 400 });
     }
-    if (businessName.length < 2 || contactName.length < 2 || phone.replace(/\\D/g, '').length < 10 || location.length < 2) {
+    if (businessName.length < 2 || contactName.length < 2 || phone.replace(/\D/g, '').length < 10 || location.length < 2) {
       return NextResponse.json({ success: false, message: 'Please provide your business name, contact name, valid phone number and location.' }, { status: 400 });
     }
-    if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    if (email && !/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email)) {
       return NextResponse.json({ success: false, message: 'Enter a valid email address or leave it blank.' }, { status: 400 });
     }
 
