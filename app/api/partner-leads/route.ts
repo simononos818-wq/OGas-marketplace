@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
     if (businessName.length < 2 || contactName.length < 2 || phone.replace(/\D/g, '').length < 10 || location.length < 2) {
       return NextResponse.json({ success: false, message: 'Please provide your business name, contact name, valid phone number and location.' }, { status: 400 });
     }
-    if (email && !/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email)) {
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return NextResponse.json({ success: false, message: 'Enter a valid email address or leave it blank.' }, { status: 400 });
     }
 
