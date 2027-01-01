@@ -21,6 +21,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, message: 'Missing order' }, { status: 400 });
     }
 
+    // The former seller_force_complete path is intentionally retired. It must
+    // fail explicitly rather than silently falling through to buyer confirmation.
+    if (action === 'seller_force_complete') {
+      return NextResponse.json({
+        success: false,
+        message: 'Seller force-completion is disabled. The buyer must confirm receipt or provide the Door Code.',
+      }, { status: 403 });
+    }
+
     const orderRef = adminDb.collection('orders').doc(orderId);
     const orderSnap = await orderRef.get();
     if (!orderSnap.exists) {
@@ -39,10 +48,14 @@ export async function POST(req: NextRequest) {
       if (order.disputeStatus === 'open' || order.disputed === true || order.cancelledAt) {
         return NextResponse.json({ success: false, message: 'This order is disputed or cancelled' }, { status: 409 });
       }
+      if (order.buyerId !== user.uid) {
+        return NextResponse.json({ success: false, message: 'Only the buyer can confirm cash-order completion' }, { status: 403 });
+      }
       await orderRef.update({
         status: 'completed',
         escrowStatus: 'cod_done',
-        releasedBy: order.buyerId === user.uid ? 'buyer' : 'seller',
+        releasedBy: 'buyer',
+        buyerConfirmed: true,
         releasedAt: new Date(),
         updatedAt: new Date(),
       });
@@ -92,19 +105,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, ...result });
     }
 
-    if (action === 'seller_force_complete') {
-      if (order.sellerId !== user.uid) {
-        return NextResponse.json({ success: false, message: 'Only the seller can force-complete' }, { status: 403 });
-      }
-      const autoCompleteAt = order.autoCompleteAt?.toDate?.() || (order.autoCompleteAt ? new Date(order.autoCompleteAt) : null);
-      if (autoCompleteAt && autoCompleteAt.getTime() > Date.now()) {
-        const mins = Math.ceil((autoCompleteAt.getTime() - Date.now()) / 60000);
-        return NextResponse.json({ success: false, message: 'Wait ' + mins + ' min or ask buyer for Door Code' }, { status: 429 });
-      }
-      const result = await paySellerFromEscrow(orderId, 'seller_force_complete');
-      return NextResponse.json({ success: true, ...result });
+    if (action && action !== 'buyer_confirm') {
+      return NextResponse.json({ success: false, message: 'Unsupported escrow release action' }, { status: 400 });
     }
-
     if (order.buyerId !== user.uid) {
       return NextResponse.json({ success: false, message: 'Only the buyer can confirm receipt' }, { status: 403 });
     }
