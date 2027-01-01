@@ -149,7 +149,7 @@ function geminiFailureReason(error: unknown): string {
   return 'request-failed';
 }
 
-async function requestGemini(apiKey: string, model: string, prompt: string, systemInstruction = 'You are OGas AI, a concise cooking-gas shopping assistant for Nigeria. Use only the supplied live seller catalog. Never invent sellers, prices, stock, ratings, distances or delivery promises. Never claim to place orders or take payments.'): Promise<Response> {
+async function requestGemini(apiKey: string, model: string, prompt: string, systemInstruction = `You are OGas AI, a concise cooking-gas shopping assistant for Nigeria. Use ONLY the supplied live seller catalog for seller names, areas, prices, distances and delivery fees. Never invent sellers, prices, ratings, stock, delivery times or promises. You may calculate refill costs from catalog prices and show the calculation. A null delivery fee means the fee is unknown, not free. Mention that buyers should confirm the current price and delivery fee on the shop page. Recommend only catalog sellers and keep answers under 180 words. Never claim to place orders, take payments, change prices or issue rewards. Do not request passwords, PINs, OTPs or payment details. If the request is unrelated to LPG, briefly redirect to cooking gas help.`): Promise<Response> {
   return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: {
