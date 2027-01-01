@@ -21,7 +21,7 @@ type AssistantResult = {
   recommendations?: SellerMatch[];
 };
 
-type Audience = 'buyer' | 'seller' | 'supplier' | 'help' | null;
+type Audience = 'buyer' | 'intelligence' | 'seller' | 'sellerJoin' | 'supplier' | 'help' | null;
 
 const QUICK_REQUESTS = [
   'I need 6kg in my area',
@@ -39,6 +39,14 @@ export default function HomeConversational() {
   const [notice, setNotice] = useState('');
   const [matches, setMatches] = useState<SellerMatch[]>([]);
   const [error, setError] = useState('');
+  const [leadForm, setLeadForm] = useState({ businessType: 'lpg_plant', businessName: '', contactName: '', phone: '', email: '', location: '', message: '', website: '' });
+  const [leadSending, setLeadSending] = useState(false);
+  const [leadMessage, setLeadMessage] = useState('');
+  const [leadError, setLeadError] = useState('');
+  const [sellerInterest, setSellerInterest] = useState({ businessName: '', contactName: '', phone: '', location: '' });
+  const [sellerInterestSending, setSellerInterestSending] = useState(false);
+  const [sellerInterestMessage, setSellerInterestMessage] = useState('');
+  const [sellerInterestError, setSellerInterestError] = useState('');
 
   const chooseAudience = (choice: Audience) => {
     setAudience(choice);
@@ -46,6 +54,51 @@ export default function HomeConversational() {
     setNotice('');
     setMatches([]);
     setError('');
+  };
+
+  const submitSellerInterest = async (event: FormEvent) => {
+    event.preventDefault();
+    if (sellerInterestSending) return;
+    setSellerInterestSending(true);
+    setSellerInterestError('');
+    setSellerInterestMessage('');
+    try {
+      const response = await fetch('/api/partner-leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ leadType: 'seller_interest', businessType: 'retailer', ...sellerInterest }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || 'We could not save your details.');
+      setSellerInterestMessage('Thank you. OGas has received your seller interest. Continue to full registration when you are ready.');
+    } catch (err) {
+      setSellerInterestError(err instanceof Error ? err.message : 'Submission failed. Please try again.');
+    } finally {
+      setSellerInterestSending(false);
+    }
+  };
+
+  const submitSupplierLead = async (event: FormEvent) => {
+    event.preventDefault();
+    if (leadSending) return;
+    setLeadSending(true);
+    setLeadError('');
+    setLeadMessage('');
+    try {
+      const response = await fetch('/api/partner-leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ leadType: 'supplier_partner', ...leadForm }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || 'We could not submit your details.');
+      setLeadMessage(data.message || 'Thank you. The OGas partnerships team will contact you.');
+      setLeadForm({ businessType: 'lpg_plant', businessName: '', contactName: '', phone: '', email: '', location: '', message: '', website: '' });
+    } catch (err) {
+      setLeadError(err instanceof Error ? err.message : 'Submission failed. Please try again.');
+    } finally {
+      setLeadSending(false);
+    }
   };
 
   const useMyLocation = () => {
@@ -121,9 +174,19 @@ export default function HomeConversational() {
             <span className="min-w-0 flex-1"><span className="block text-sm font-extrabold">I sell cooking gas</span><span className="mt-0.5 block text-xs text-[#64748b]">Manage my shop, sales and customers.</span></span>
             <ArrowRight size={18} className="text-[#0a7f88]" />
           </button>
+          <button type="button" onClick={() => chooseAudience('sellerJoin')} className="flex min-h-[72px] items-center gap-3 rounded-2xl bg-white p-3.5 text-left text-[#16305e] shadow-sm transition active:scale-[0.99]">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#fff1df] text-[#d97706]"><Store size={22} /></span>
+            <span className="min-w-0 flex-1"><span className="block text-sm font-extrabold">I want to become an OGas seller</span><span className="mt-0.5 block text-xs text-[#64748b]">Register my gas business and get discovered.</span></span>
+            <ArrowRight size={18} className="text-[#0a7f88]" />
+          </button>
           <button type="button" onClick={() => chooseAudience('supplier')} className="flex min-h-[72px] items-center gap-3 rounded-2xl bg-white p-3.5 text-left text-[#16305e] shadow-sm transition active:scale-[0.99]">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#edf0ff] text-[#4059a8]"><Truck size={22} /></span>
             <span className="min-w-0 flex-1"><span className="block text-sm font-extrabold">I'm an LPG plant or supplier</span><span className="mt-0.5 block text-xs text-[#64748b]">Connect with retailers and grow supply.</span></span>
+            <ArrowRight size={18} className="text-[#0a7f88]" />
+          </button>
+          <button type="button" onClick={() => chooseAudience('intelligence')} className="flex min-h-[72px] items-center gap-3 rounded-2xl bg-white p-3.5 text-left text-[#16305e] shadow-sm transition active:scale-[0.99]">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#edf0ff] text-[#4059a8]"><Sparkles size={22} /></span>
+            <span className="min-w-0 flex-1"><span className="block text-sm font-extrabold">I'm an organisation, investor or media</span><span className="mt-0.5 block text-xs text-[#64748b]">Ask how OGas can work with your organisation.</span></span>
             <ArrowRight size={18} className="text-[#0a7f88]" />
           </button>
           <button type="button" onClick={() => chooseAudience('help')} className="flex min-h-[60px] items-center gap-3 rounded-2xl border border-white/20 bg-white/10 p-3 text-left text-white">
@@ -134,18 +197,18 @@ export default function HomeConversational() {
         </div>
       </section>
 
-      {audience === 'buyer' && (
+      {(audience === 'buyer' || audience === 'intelligence') && (
         <section className="mt-4 rounded-3xl bg-white p-4 shadow-sm" aria-live="polite">
-          <div className="mb-3 flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-[#0a7f88]"><Sparkles size={15} /> OGas assistant</div>
-          <div className="max-w-[92%] rounded-2xl rounded-tl-sm bg-[#eef5f8] p-3.5 text-sm leading-relaxed text-[#263b5a]">Great — tell me how much gas you need and the town or area. I'll look for live OGas seller listings.</div>
+          <div className="mb-3 flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-[#0a7f88]"><Sparkles size={15} /> {audience === 'intelligence' ? 'OGas Intelligence' : 'OGas assistant'}</div>
+          <div className="max-w-[92%] rounded-2xl rounded-tl-sm bg-[#eef5f8] p-3.5 text-sm leading-relaxed text-[#263b5a]">{audience === 'intelligence' ? 'Tell me who you represent and what you want to understand about OGas. I can explain the marketplace, discuss a possible partnership or pilot, and separate what is live from what is still proposed.' : 'Great — tell me how much gas you need and the town or area. I will look for live OGas seller listings.'}</div>
           <div className="mt-3 flex flex-wrap gap-2">
-            {QUICK_REQUESTS.map((item) => <button key={item} type="button" onClick={() => setMessage(item)} className="min-h-10 rounded-full border border-[#c9d6e8] px-3 py-2 text-left text-xs font-bold text-[#16305e]">{item}</button>)}
+            {audience === 'buyer' && QUICK_REQUESTS.map((item) => <button key={item} type="button" onClick={() => setMessage(item)} className="min-h-10 rounded-full border border-[#c9d6e8] px-3 py-2 text-left text-xs font-bold text-[#16305e]">{item}</button>)}
           </div>
-          <button type="button" onClick={useMyLocation} className="mt-3 flex min-h-10 items-center gap-2 text-xs font-bold text-[#0a7f88]"><Navigation size={15} />{locationLabel}</button>
+          {audience === 'buyer' && <button type="button" onClick={useMyLocation} className="mt-3 flex min-h-10 items-center gap-2 text-xs font-bold text-[#0a7f88]"><Navigation size={15} />{locationLabel}</button>}
           <form onSubmit={askOGas} className="mt-2">
-            <label htmlFor="ogas-home-question" className="sr-only">What cooking gas do you need?</label>
+            <label htmlFor="ogas-home-question" className="sr-only">{audience === 'intelligence' ? 'Ask OGas Intelligence' : 'What cooking gas do you need?'}</label>
             <div className="flex items-end gap-2 rounded-2xl border border-[#d9e1ea] bg-[#f8fafc] p-2">
-              <textarea id="ogas-home-question" value={message} onChange={(event) => setMessage(event.target.value.slice(0, 500))} rows={2} maxLength={500} placeholder="E.g. I need 12.5kg in Ughelli…" className="min-h-[48px] flex-1 resize-none bg-transparent px-2 py-2 text-base text-[#16305e] outline-none placeholder:text-[#94a3b8]" />
+              <textarea id="ogas-home-question" value={message} onChange={(event) => setMessage(event.target.value.slice(0, 500))} rows={2} maxLength={500} placeholder={audience === 'intelligence' ? 'E.g. I represent an LPG regulator. How can OGas support our priorities?' : 'E.g. I need 12.5kg in Ughelli…'} className="min-h-[48px] flex-1 resize-none bg-transparent px-2 py-2 text-base text-[#16305e] outline-none placeholder:text-[#94a3b8]" />
               <button type="submit" disabled={loading || message.trim().length < 2} aria-label="Send request" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0a7f88] text-white disabled:opacity-50">{loading ? <Loader2 size={19} className="animate-spin" /> : <Send size={18} />}</button>
             </div>
           </form>
@@ -153,6 +216,28 @@ export default function HomeConversational() {
           {notice && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">{notice}</p>}
           {answer && <div className="mt-3 rounded-2xl border-l-4 border-[#12a5b0] bg-[#f8fafc] p-3.5"><p className="text-sm leading-relaxed text-[#263b5a]">{answer}</p></div>}
           {matches.length > 0 && <div className="mt-4 space-y-3"><h2 className="text-sm font-extrabold">Live seller matches</h2>{matches.map((seller) => <article key={seller.id} className="rounded-2xl border border-[#e5eaf0] p-3"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="flex items-center gap-1.5 text-sm font-extrabold"><ShieldCheck size={16} className="shrink-0 text-green-600" />{seller.businessName}</div><p className="mt-1 flex items-center gap-1 text-xs text-[#64748b]"><MapPin size={12} />{seller.area}</p></div><div className="shrink-0 text-right text-sm font-black">₦{seller.pricePerKg.toLocaleString()}<span className="block text-[10px] font-medium text-[#64748b]">per kg</span></div></div><Link href={`/buy/${seller.id}`} className="mt-3 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#16305e] px-3 text-xs font-extrabold text-white">View shop and order <ArrowRight size={14} /></Link></article>)}</div>}
+          <button type="button" onClick={() => chooseAudience(null)} className="mt-4 min-h-10 text-xs font-bold text-[#64748b] underline">Back to main choices</button>
+        </section>
+      )}
+
+      {audience === 'sellerJoin' && (
+        <section className="mt-4 rounded-3xl bg-white p-4 shadow-sm">
+          <p className="text-xs font-extrabold uppercase tracking-wide text-[#0a7f88]">Become an OGas seller</p>
+          <h2 className="mt-2 text-xl font-black">Bring your gas shop onto OGas.</h2>
+          <p className="mt-2 text-sm leading-relaxed text-[#64748b]">Leave your details and our team can follow up. You can also proceed straight to full seller registration. Your shop is not verified until OGas completes its checks.</p>
+          {sellerInterestMessage ? (
+            <div className="mt-4 rounded-2xl bg-[#e8f7f2] p-4 text-sm font-semibold text-[#166534]" role="status">{sellerInterestMessage}</div>
+          ) : (
+            <form onSubmit={submitSellerInterest} className="mt-4 space-y-3">
+              <input required maxLength={120} value={sellerInterest.businessName} onChange={(e) => setSellerInterest({ ...sellerInterest, businessName: e.target.value })} placeholder="Gas shop / business name" className="min-h-12 w-full rounded-xl border border-slate-200 px-3 text-sm"/>
+              <input required maxLength={100} value={sellerInterest.contactName} onChange={(e) => setSellerInterest({ ...sellerInterest, contactName: e.target.value })} placeholder="Your name" className="min-h-12 w-full rounded-xl border border-slate-200 px-3 text-sm"/>
+              <input required maxLength={30} type="tel" value={sellerInterest.phone} onChange={(e) => setSellerInterest({ ...sellerInterest, phone: e.target.value })} placeholder="Phone / WhatsApp number" className="min-h-12 w-full rounded-xl border border-slate-200 px-3 text-sm"/>
+              <input required maxLength={120} value={sellerInterest.location} onChange={(e) => setSellerInterest({ ...sellerInterest, location: e.target.value })} placeholder="Shop location (town, state)" className="min-h-12 w-full rounded-xl border border-slate-200 px-3 text-sm"/>
+              {sellerInterestError && <p role="alert" className="text-sm font-semibold text-red-700">{sellerInterestError}</p>}
+              <button type="submit" disabled={sellerInterestSending} className="min-h-12 w-full rounded-xl bg-[#0a7f88] px-4 text-sm font-extrabold text-white disabled:opacity-50">{sellerInterestSending ? 'Sending…' : 'Ask OGas to contact me'}</button>
+            </form>
+          )}
+          <Link href="/seller/register" className="mt-3 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#16305e] px-4 text-sm font-extrabold text-white">Continue to full seller registration <ArrowRight size={16}/></Link>
           <button type="button" onClick={() => chooseAudience(null)} className="mt-4 min-h-10 text-xs font-bold text-[#64748b] underline">Back to main choices</button>
         </section>
       )}
@@ -169,10 +254,27 @@ export default function HomeConversational() {
 
       {audience === 'supplier' && (
         <section className="mt-4 rounded-3xl bg-white p-4 shadow-sm">
-          <p className="text-xs font-extrabold uppercase tracking-wide text-[#0a7f88]">For LPG plants and suppliers</p>
-          <h2 className="mt-2 text-xl font-black">Reach more independent LPG retailers.</h2>
-          <p className="mt-2 text-sm leading-relaxed text-[#64748b]">OGas connects the supply side of the LPG market with retailers looking for dependable wholesale sources. Talk to our team about listing your plant or working with our marketplace.</p>
-          <div className="mt-4 grid gap-2"><Link href="/partners" className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#16305e] px-4 text-sm font-extrabold text-white">Explore OGas partnerships <ArrowRight size={16} /></Link><Link href="/support" className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#e6f7f8] px-4 text-sm font-extrabold text-[#0a7f88]">Contact OGas team <MessageCircle size={16} /></Link></div>
+          <p className="text-xs font-extrabold uppercase tracking-wide text-[#0a7f88]">Supplier &amp; partner onboarding</p>
+          <h2 className="mt-2 text-xl font-black">Let’s build a stronger LPG supply network.</h2>
+          <p className="mt-2 text-sm leading-relaxed text-[#64748b]">Tell us about your business. Our team will review your enquiry and contact you. Submission does not mean automatic approval or listing.</p>
+          {leadMessage ? (
+            <div className="mt-4 rounded-2xl bg-[#e8f7f2] p-4 text-sm font-semibold text-[#166534]" role="status">{leadMessage}</div>
+          ) : (
+            <form onSubmit={submitSupplierLead} className="mt-4 space-y-3">
+              <select required value={leadForm.businessType} onChange={(e) => setLeadForm({ ...leadForm, businessType: e.target.value })} className="min-h-12 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm">
+                <option value="lpg_plant">LPG plant</option><option value="depot">Depot</option><option value="distributor">LPG distributor</option><option value="cylinder_supplier">Cylinder supplier</option><option value="logistics">Logistics / delivery partner</option><option value="finance">Finance / lending partner</option><option value="other">Other business partner</option>
+              </select>
+              <input required maxLength={120} value={leadForm.businessName} onChange={(e) => setLeadForm({ ...leadForm, businessName: e.target.value })} placeholder="Company / business name" className="min-h-12 w-full rounded-xl border border-slate-200 px-3 text-sm"/>
+              <input required maxLength={100} value={leadForm.contactName} onChange={(e) => setLeadForm({ ...leadForm, contactName: e.target.value })} placeholder="Your name" className="min-h-12 w-full rounded-xl border border-slate-200 px-3 text-sm"/>
+              <input required maxLength={30} type="tel" value={leadForm.phone} onChange={(e) => setLeadForm({ ...leadForm, phone: e.target.value })} placeholder="Phone / WhatsApp number" className="min-h-12 w-full rounded-xl border border-slate-200 px-3 text-sm"/>
+              <input maxLength={160} type="email" value={leadForm.email} onChange={(e) => setLeadForm({ ...leadForm, email: e.target.value })} placeholder="Email (optional)" className="min-h-12 w-full rounded-xl border border-slate-200 px-3 text-sm"/>
+              <input required maxLength={120} value={leadForm.location} onChange={(e) => setLeadForm({ ...leadForm, location: e.target.value })} placeholder="Business location (town, state)" className="min-h-12 w-full rounded-xl border border-slate-200 px-3 text-sm"/>
+              <textarea maxLength={1000} rows={3} value={leadForm.message} onChange={(e) => setLeadForm({ ...leadForm, message: e.target.value })} placeholder="What would you like to discuss with OGas? (optional)" className="w-full rounded-xl border border-slate-200 p-3 text-sm"/>
+              <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden"><label>Website<input tabIndex={-1} autoComplete="off" value={leadForm.website} onChange={(e) => setLeadForm({ ...leadForm, website: e.target.value })}/></label></div>
+              {leadError && <p role="alert" className="text-sm font-semibold text-red-700">{leadError}</p>}
+              <button type="submit" disabled={leadSending} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#16305e] px-4 text-sm font-extrabold text-white disabled:opacity-50">{leadSending ? 'Submitting…' : 'Send partnership enquiry'} <ArrowRight size={16}/></button>
+            </form>
+          )}
           <button type="button" onClick={() => chooseAudience(null)} className="mt-4 min-h-10 text-xs font-bold text-[#64748b] underline">Back to main choices</button>
         </section>
       )}

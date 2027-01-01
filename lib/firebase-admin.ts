@@ -7,24 +7,36 @@ function getAdminApp(): App {
     return getApps()[0];
   }
 
-  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'ogasapp-5a003';
   const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-
-  if (serviceAccountJson) {
-    try {
-      const serviceAccount = JSON.parse(serviceAccountJson);
-      if (serviceAccount?.project_id && serviceAccount?.client_email && serviceAccount?.private_key) {
-        return initializeApp({
-          credential: cert(serviceAccount),
-          projectId: serviceAccount.project_id || projectId,
-        });
-      }
-    } catch (e) {
-      console.error('Failed to parse FIREBASE_SERVICE_ACCOUNT_JSON:', e);
-    }
+  if (!serviceAccountJson) {
+    throw new Error('Firebase Admin is not configured: FIREBASE_SERVICE_ACCOUNT_JSON is required.');
   }
 
-  return initializeApp({ projectId });
+  let serviceAccount: {
+    project_id?: string;
+    client_email?: string;
+    private_key?: string;
+  };
+
+  try {
+    serviceAccount = JSON.parse(serviceAccountJson);
+  } catch {
+    throw new Error('Firebase Admin configuration is invalid: FIREBASE_SERVICE_ACCOUNT_JSON must contain valid JSON.');
+  }
+
+  if (!serviceAccount.project_id || !serviceAccount.client_email || !serviceAccount.private_key) {
+    throw new Error('Firebase Admin configuration is incomplete: service account project_id, client_email and private_key are required.');
+  }
+
+  const expectedProjectId = process.env.FIREBASE_PROJECT_ID;
+  if (expectedProjectId && expectedProjectId !== serviceAccount.project_id) {
+    throw new Error('Firebase Admin configuration mismatch: FIREBASE_PROJECT_ID does not match the service account project.');
+  }
+
+  return initializeApp({
+    credential: cert(serviceAccount as Parameters<typeof cert>[0]),
+    projectId: serviceAccount.project_id,
+  });
 }
 
 const app = getAdminApp();
