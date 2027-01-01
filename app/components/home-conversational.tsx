@@ -21,7 +21,7 @@ type AssistantResult = {
   recommendations?: SellerMatch[];
 };
 
-type Audience = 'buyer' | 'seller' | 'supplier' | 'help' | null;
+type Audience = 'buyer' | 'seller' | 'sellerJoin' | 'supplier' | 'help' | null;
 
 const QUICK_REQUESTS = [
   'I need 6kg in my area',
@@ -39,6 +39,10 @@ export default function HomeConversational() {
   const [notice, setNotice] = useState('');
   const [matches, setMatches] = useState<SellerMatch[]>([]);
   const [error, setError] = useState('');
+  const [leadForm, setLeadForm] = useState({ businessType: 'lpg_plant', businessName: '', contactName: '', phone: '', email: '', location: '', message: '', website: '' });
+  const [leadSending, setLeadSending] = useState(false);
+  const [leadMessage, setLeadMessage] = useState('');
+  const [leadError, setLeadError] = useState('');
 
   const chooseAudience = (choice: Audience) => {
     setAudience(choice);
@@ -46,6 +50,29 @@ export default function HomeConversational() {
     setNotice('');
     setMatches([]);
     setError('');
+  };
+
+  const submitSupplierLead = async (event: FormEvent) => {
+    event.preventDefault();
+    if (leadSending) return;
+    setLeadSending(true);
+    setLeadError('');
+    setLeadMessage('');
+    try {
+      const response = await fetch('/api/partner-leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(leadForm),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || 'We could not submit your details.');
+      setLeadMessage(data.message || 'Thank you. The OGas partnerships team will contact you.');
+      setLeadForm({ businessType: 'lpg_plant', businessName: '', contactName: '', phone: '', email: '', location: '', message: '', website: '' });
+    } catch (err) {
+      setLeadError(err instanceof Error ? err.message : 'Submission failed. Please try again.');
+    } finally {
+      setLeadSending(false);
+    }
   };
 
   const useMyLocation = () => {
@@ -121,6 +148,11 @@ export default function HomeConversational() {
             <span className="min-w-0 flex-1"><span className="block text-sm font-extrabold">I sell cooking gas</span><span className="mt-0.5 block text-xs text-[#64748b]">Manage my shop, sales and customers.</span></span>
             <ArrowRight size={18} className="text-[#0a7f88]" />
           </button>
+          <button type="button" onClick={() => chooseAudience('sellerJoin')} className="flex min-h-[72px] items-center gap-3 rounded-2xl bg-white p-3.5 text-left text-[#16305e] shadow-sm transition active:scale-[0.99]">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#fff1df] text-[#d97706]"><Store size={22} /></span>
+            <span className="min-w-0 flex-1"><span className="block text-sm font-extrabold">I want to become an OGas seller</span><span className="mt-0.5 block text-xs text-[#64748b]">Register my gas business and get discovered.</span></span>
+            <ArrowRight size={18} className="text-[#0a7f88]" />
+          </button>
           <button type="button" onClick={() => chooseAudience('supplier')} className="flex min-h-[72px] items-center gap-3 rounded-2xl bg-white p-3.5 text-left text-[#16305e] shadow-sm transition active:scale-[0.99]">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#edf0ff] text-[#4059a8]"><Truck size={22} /></span>
             <span className="min-w-0 flex-1"><span className="block text-sm font-extrabold">I'm an LPG plant or supplier</span><span className="mt-0.5 block text-xs text-[#64748b]">Connect with retailers and grow supply.</span></span>
@@ -157,6 +189,17 @@ export default function HomeConversational() {
         </section>
       )}
 
+      {audience === 'sellerJoin' && (
+        <section className="mt-4 rounded-3xl bg-white p-4 shadow-sm">
+          <p className="text-xs font-extrabold uppercase tracking-wide text-[#0a7f88]">Become an OGas seller</p>
+          <h2 className="mt-2 text-xl font-black">Bring your gas shop onto OGas.</h2>
+          <p className="mt-2 text-sm leading-relaxed text-[#64748b]">Create your seller profile, add your shop location and submit your details for review. Your shop is not marked verified until OGas completes its checks.</p>
+          <Link href="/seller/register" className="mt-4 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#16305e] px-4 text-sm font-extrabold text-white">Start seller registration <ArrowRight size={16}/></Link>
+          <p className="mt-3 text-xs text-slate-500">Already registered? <Link href="/seller/dashboard" className="font-bold underline">Open seller dashboard</Link>.</p>
+          <button type="button" onClick={() => chooseAudience(null)} className="mt-4 min-h-10 text-xs font-bold text-[#64748b] underline">Back to main choices</button>
+        </section>
+      )}
+
       {audience === 'seller' && (
         <section className="mt-4 rounded-3xl bg-white p-4 shadow-sm">
           <p className="text-xs font-extrabold uppercase tracking-wide text-[#0a7f88]">For LPG retailers</p>
@@ -169,10 +212,27 @@ export default function HomeConversational() {
 
       {audience === 'supplier' && (
         <section className="mt-4 rounded-3xl bg-white p-4 shadow-sm">
-          <p className="text-xs font-extrabold uppercase tracking-wide text-[#0a7f88]">For LPG plants and suppliers</p>
-          <h2 className="mt-2 text-xl font-black">Reach more independent LPG retailers.</h2>
-          <p className="mt-2 text-sm leading-relaxed text-[#64748b]">OGas connects the supply side of the LPG market with retailers looking for dependable wholesale sources. Talk to our team about listing your plant or working with our marketplace.</p>
-          <div className="mt-4 grid gap-2"><Link href="/partners" className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#16305e] px-4 text-sm font-extrabold text-white">Explore OGas partnerships <ArrowRight size={16} /></Link><Link href="/support" className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#e6f7f8] px-4 text-sm font-extrabold text-[#0a7f88]">Contact OGas team <MessageCircle size={16} /></Link></div>
+          <p className="text-xs font-extrabold uppercase tracking-wide text-[#0a7f88]">Supplier &amp; partner onboarding</p>
+          <h2 className="mt-2 text-xl font-black">Let’s build a stronger LPG supply network.</h2>
+          <p className="mt-2 text-sm leading-relaxed text-[#64748b]">Tell us about your business. Our team will review your enquiry and contact you. Submission does not mean automatic approval or listing.</p>
+          {leadMessage ? (
+            <div className="mt-4 rounded-2xl bg-[#e8f7f2] p-4 text-sm font-semibold text-[#166534]" role="status">{leadMessage}</div>
+          ) : (
+            <form onSubmit={submitSupplierLead} className="mt-4 space-y-3">
+              <select required value={leadForm.businessType} onChange={(e) => setLeadForm({ ...leadForm, businessType: e.target.value })} className="min-h-12 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm">
+                <option value="lpg_plant">LPG plant</option><option value="depot">Depot</option><option value="distributor">LPG distributor</option><option value="cylinder_supplier">Cylinder supplier</option><option value="logistics">Logistics / delivery partner</option><option value="finance">Finance / lending partner</option><option value="other">Other business partner</option>
+              </select>
+              <input required maxLength={120} value={leadForm.businessName} onChange={(e) => setLeadForm({ ...leadForm, businessName: e.target.value })} placeholder="Company / business name" className="min-h-12 w-full rounded-xl border border-slate-200 px-3 text-sm"/>
+              <input required maxLength={100} value={leadForm.contactName} onChange={(e) => setLeadForm({ ...leadForm, contactName: e.target.value })} placeholder="Your name" className="min-h-12 w-full rounded-xl border border-slate-200 px-3 text-sm"/>
+              <input required maxLength={30} type="tel" value={leadForm.phone} onChange={(e) => setLeadForm({ ...leadForm, phone: e.target.value })} placeholder="Phone / WhatsApp number" className="min-h-12 w-full rounded-xl border border-slate-200 px-3 text-sm"/>
+              <input maxLength={160} type="email" value={leadForm.email} onChange={(e) => setLeadForm({ ...leadForm, email: e.target.value })} placeholder="Email (optional)" className="min-h-12 w-full rounded-xl border border-slate-200 px-3 text-sm"/>
+              <input required maxLength={120} value={leadForm.location} onChange={(e) => setLeadForm({ ...leadForm, location: e.target.value })} placeholder="Business location (town, state)" className="min-h-12 w-full rounded-xl border border-slate-200 px-3 text-sm"/>
+              <textarea maxLength={1000} rows={3} value={leadForm.message} onChange={(e) => setLeadForm({ ...leadForm, message: e.target.value })} placeholder="What would you like to discuss with OGas? (optional)" className="w-full rounded-xl border border-slate-200 p-3 text-sm"/>
+              <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden"><label>Website<input tabIndex={-1} autoComplete="off" value={leadForm.website} onChange={(e) => setLeadForm({ ...leadForm, website: e.target.value })}/></label></div>
+              {leadError && <p role="alert" className="text-sm font-semibold text-red-700">{leadError}</p>}
+              <button type="submit" disabled={leadSending} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#16305e] px-4 text-sm font-extrabold text-white disabled:opacity-50">{leadSending ? 'Submitting…' : 'Send partnership enquiry'} <ArrowRight size={16}/></button>
+            </form>
+          )}
           <button type="button" onClick={() => chooseAudience(null)} className="mt-4 min-h-10 text-xs font-bold text-[#64748b] underline">Back to main choices</button>
         </section>
       )}
