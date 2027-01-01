@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import {
   collection, query, getDocs, doc, updateDoc, serverTimestamp,
 } from 'firebase/firestore';
@@ -280,6 +281,7 @@ export default function AdminSellersPage() {
             </div>
           </div>
           <div className="flex items-center gap-2 text-sm">
+            <Link href="/admin/leads" className="rounded-xl bg-[#16305e] px-3 py-2 text-xs font-bold text-white">Partner leads</Link>
             <span className="bg-amber-500/20 text-amber-600 px-3 py-1 rounded-full">{pendingCount} pending</span>
             <span className="bg-green-500/20 text-green-600 px-3 py-1 rounded-full">{approvedCount} approved</span>
             <span className="bg-red-500/20 text-red-600 px-3 py-1 rounded-full">{rejectedCount} rejected</span>
