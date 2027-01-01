@@ -21,7 +21,7 @@ type AssistantResult = {
   recommendations?: SellerMatch[];
 };
 
-type Audience = 'buyer' | 'seller' | 'sellerJoin' | 'supplier' | 'help' | null;
+type Audience = 'buyer' | 'intelligence' | 'seller' | 'sellerJoin' | 'supplier' | 'help' | null;
 
 const QUICK_REQUESTS = [
   'I need 6kg in my area',
@@ -184,6 +184,11 @@ export default function HomeConversational() {
             <span className="min-w-0 flex-1"><span className="block text-sm font-extrabold">I'm an LPG plant or supplier</span><span className="mt-0.5 block text-xs text-[#64748b]">Connect with retailers and grow supply.</span></span>
             <ArrowRight size={18} className="text-[#0a7f88]" />
           </button>
+          <button type="button" onClick={() => chooseAudience('intelligence')} className="flex min-h-[72px] items-center gap-3 rounded-2xl bg-white p-3.5 text-left text-[#16305e] shadow-sm transition active:scale-[0.99]">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#edf0ff] text-[#4059a8]"><Sparkles size={22} /></span>
+            <span className="min-w-0 flex-1"><span className="block text-sm font-extrabold">I'm an organisation, investor or media</span><span className="mt-0.5 block text-xs text-[#64748b]">Ask how OGas can work with your organisation.</span></span>
+            <ArrowRight size={18} className="text-[#0a7f88]" />
+          </button>
           <button type="button" onClick={() => chooseAudience('help')} className="flex min-h-[60px] items-center gap-3 rounded-2xl border border-white/20 bg-white/10 p-3 text-left text-white">
             <MessageCircle size={20} className="text-[#9ee9e2]" />
             <span className="flex-1"><span className="block text-sm font-bold">I need help</span><span className="block text-xs text-[#d3dfed]">Talk to the OGas support team.</span></span>
@@ -192,18 +197,18 @@ export default function HomeConversational() {
         </div>
       </section>
 
-      {audience === 'buyer' && (
+      {(audience === 'buyer' || audience === 'intelligence') && (
         <section className="mt-4 rounded-3xl bg-white p-4 shadow-sm" aria-live="polite">
-          <div className="mb-3 flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-[#0a7f88]"><Sparkles size={15} /> OGas assistant</div>
-          <div className="max-w-[92%] rounded-2xl rounded-tl-sm bg-[#eef5f8] p-3.5 text-sm leading-relaxed text-[#263b5a]">Great — tell me how much gas you need and the town or area. I'll look for live OGas seller listings.</div>
+          <div className="mb-3 flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-[#0a7f88]"><Sparkles size={15} /> {audience === 'intelligence' ? 'OGas Intelligence' : 'OGas assistant'}</div>
+          <div className="max-w-[92%] rounded-2xl rounded-tl-sm bg-[#eef5f8] p-3.5 text-sm leading-relaxed text-[#263b5a]">{audience === 'intelligence' ? 'Tell me who you represent and what you want to understand about OGas. I can explain the marketplace, discuss a possible partnership or pilot, and separate what is live from what is still proposed.' : 'Great — tell me how much gas you need and the town or area. I will look for live OGas seller listings.'}</div>
           <div className="mt-3 flex flex-wrap gap-2">
-            {QUICK_REQUESTS.map((item) => <button key={item} type="button" onClick={() => setMessage(item)} className="min-h-10 rounded-full border border-[#c9d6e8] px-3 py-2 text-left text-xs font-bold text-[#16305e]">{item}</button>)}
+            {audience === 'buyer' && QUICK_REQUESTS.map((item) => <button key={item} type="button" onClick={() => setMessage(item)} className="min-h-10 rounded-full border border-[#c9d6e8] px-3 py-2 text-left text-xs font-bold text-[#16305e]">{item}</button>)}
           </div>
-          <button type="button" onClick={useMyLocation} className="mt-3 flex min-h-10 items-center gap-2 text-xs font-bold text-[#0a7f88]"><Navigation size={15} />{locationLabel}</button>
+          {audience === 'buyer' && <button type="button" onClick={useMyLocation} className="mt-3 flex min-h-10 items-center gap-2 text-xs font-bold text-[#0a7f88]"><Navigation size={15} />{locationLabel}</button>}
           <form onSubmit={askOGas} className="mt-2">
-            <label htmlFor="ogas-home-question" className="sr-only">What cooking gas do you need?</label>
+            <label htmlFor="ogas-home-question" className="sr-only">{audience === 'intelligence' ? 'Ask OGas Intelligence' : 'What cooking gas do you need?'}</label>
             <div className="flex items-end gap-2 rounded-2xl border border-[#d9e1ea] bg-[#f8fafc] p-2">
-              <textarea id="ogas-home-question" value={message} onChange={(event) => setMessage(event.target.value.slice(0, 500))} rows={2} maxLength={500} placeholder="E.g. I need 12.5kg in Ughelli…" className="min-h-[48px] flex-1 resize-none bg-transparent px-2 py-2 text-base text-[#16305e] outline-none placeholder:text-[#94a3b8]" />
+              <textarea id="ogas-home-question" value={message} onChange={(event) => setMessage(event.target.value.slice(0, 500))} rows={2} maxLength={500} placeholder={audience === 'intelligence' ? 'E.g. I represent an LPG regulator. How can OGas support our priorities?' : 'E.g. I need 12.5kg in Ughelli…'} className="min-h-[48px] flex-1 resize-none bg-transparent px-2 py-2 text-base text-[#16305e] outline-none placeholder:text-[#94a3b8]" />
               <button type="submit" disabled={loading || message.trim().length < 2} aria-label="Send request" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0a7f88] text-white disabled:opacity-50">{loading ? <Loader2 size={19} className="animate-spin" /> : <Send size={18} />}</button>
             </div>
           </form>
