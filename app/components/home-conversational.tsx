@@ -1,8 +1,8 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Flame, MapPin, MessageCircle, Navigation, Send, ShieldCheck, Sparkles, Store, Truck, Loader2 } from 'lucide-react';
+import { ArrowRight, Flame, MapPin, MessageCircle, Navigation, Send, ShieldCheck, Sparkles, Store, Truck, Loader2, Mic, MicOff, Volume2 } from 'lucide-react';
 
 type SellerMatch = {
   id: string;
@@ -23,6 +23,26 @@ type AssistantResult = {
 
 type Audience = 'buyer' | 'seller' | 'supplier' | 'help' | null;
 
+type SpeechRecognitionAlternativeLike = { transcript: string };
+type SpeechRecognitionEventLike = {
+  resultIndex: number;
+  results: ArrayLike<ArrayLike<SpeechRecognitionAlternativeLike>>;
+};
+type SpeechRecognitionLike = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+type SpeechWindow = Window & {
+  SpeechRecognition?: new () => SpeechRecognitionLike;
+  webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+};
+
 const QUICK_REQUESTS = [
   'I need 6kg of cooking gas',
   'Find gas sellers near me',
@@ -39,6 +59,74 @@ export default function HomeConversational() {
   const [notice, setNotice] = useState('');
   const [matches, setMatches] = useState<SellerMatch[]>([]);
   const [error, setError] = useState('');
+  const [listening, setListening] = useState(false);
+  const [voiceSupported, setVoiceSupported] = useState(false);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+
+  useEffect(() => {
+    const speechWindow = window as SpeechWindow;
+    setVoiceSupported(Boolean(speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition));
+    return () => {
+      recognitionRef.current?.stop();
+      window.speechSynthesis?.cancel();
+    };
+  }, []);
+
+  const toggleVoiceInput = () => {
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+
+    const speechWindow = window as SpeechWindow;
+    const Recognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+    if (!Recognition) {
+      setError('Voice typing is not supported in this browser. You can continue typing your message.');
+      return;
+    }
+
+    const recognition = new Recognition();
+    recognition.lang = 'en-NG';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.onresult = (event) => {
+      const transcript = Array.from(event.results)
+        .slice(event.resultIndex)
+        .map((result) => result[0]?.transcript || '')
+        .join(' ')
+        .trim();
+      if (transcript) setMessage((current) => [current.trim(), transcript].filter(Boolean).join(' ').slice(0, 500));
+    };
+    recognition.onerror = (event) => {
+      setListening(false);
+      setError(event.error === 'not-allowed'
+        ? 'Microphone permission was blocked. Allow microphone access in your browser settings or type your message.'
+        : 'I could not hear that clearly. Please try again or type your message.');
+    };
+    recognition.onend = () => {
+      setListening(false);
+      recognitionRef.current = null;
+    };
+    recognitionRef.current = recognition;
+    setError('');
+    setListening(true);
+    try {
+      recognition.start();
+    } catch {
+      setListening(false);
+      recognitionRef.current = null;
+      setError('The microphone could not start. Please try again or type your message.');
+    }
+  };
+
+  const readAnswerAloud = () => {
+    if (!answer || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(answer);
+    utterance.lang = 'en-NG';
+    window.speechSynthesis.speak(utterance);
+  };
 
   const chooseAudience = (choice: Audience) => {
     setAudience(choice);
@@ -127,13 +215,18 @@ export default function HomeConversational() {
             <label htmlFor="ogas-home-question" className="sr-only">Tell OGas what you need</label>
             <div className="flex items-end gap-2 rounded-2xl border-2 border-[#b8dadd] bg-[#f8fafc] p-2 focus-within:border-[#0a7f88]">
               <textarea id="ogas-home-question" value={message} onChange={(event) => setMessage(event.target.value.slice(0, 500))} rows={2} maxLength={500} placeholder="For example: I want to buy 12.5kg of gas…" className="min-h-[54px] flex-1 resize-none bg-transparent px-2 py-2 text-base text-[#16305e] outline-none placeholder:text-[#94a3b8]" />
+              <button type="button" onClick={toggleVoiceInput} disabled={!voiceSupported || loading} aria-label={listening ? 'Stop voice typing' : 'Start voice typing'} title={voiceSupported ? (listening ? 'Stop voice typing' : 'Speak your message') : 'Voice typing is not supported in this browser'} className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border ${listening ? 'border-red-300 bg-red-50 text-red-600' : 'border-[#c9d6e8] bg-white text-[#0a7f88]'} disabled:opacity-40`}>{listening ? <MicOff size={18} /> : <Mic size={18} />}</button>
               <button type="submit" disabled={loading || message.trim().length < 2} aria-label="Send message to OGas" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#0a7f88] text-white disabled:opacity-50">{loading ? <Loader2 size={19} className="animate-spin" /> : <Send size={18} />}</button>
             </div>
           </form>
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <p className="text-[11px] text-[#64748b]">{listening ? 'Listening… speak naturally.' : voiceSupported ? 'Type or use your microphone. Both work.' : 'Type your message. Voice typing is unavailable in this browser.'}</p>
+            {listening && <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" aria-label="Microphone active" />}
+          </div>
           <button type="button" onClick={useMyLocation} className="mt-3 flex min-h-10 items-center gap-2 text-xs font-bold text-[#0a7f88]"><Navigation size={15} />{locationLabel}</button>
           {error && <p role="alert" className="mt-3 text-sm font-semibold text-red-700">{error}</p>}
           {notice && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">{notice}</p>}
-          {answer && <div className="mt-3 rounded-2xl border-l-4 border-[#12a5b0] bg-[#f8fafc] p-3.5"><p className="text-sm leading-relaxed text-[#263b5a]">{answer}</p></div>}
+          {answer && <div className="mt-3 rounded-2xl border-l-4 border-[#12a5b0] bg-[#f8fafc] p-3.5"><p className="text-sm leading-relaxed text-[#263b5a]">{answer}</p><button type="button" onClick={readAnswerAloud} className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg bg-white px-3 text-xs font-bold text-[#0a7f88]"><Volume2 size={15} /> Listen to reply</button></div>}
           {matches.length > 0 && <div className="mt-4 space-y-3"><h2 className="text-sm font-extrabold">Seller matches</h2>{matches.map((seller) => <article key={seller.id} className="rounded-2xl border border-[#e5eaf0] p-3"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="flex items-center gap-1.5 text-sm font-extrabold"><ShieldCheck size={16} className="shrink-0 text-green-600" />{seller.businessName}</div><p className="mt-1 flex items-center gap-1 text-xs text-[#64748b]"><MapPin size={12} />{seller.area}</p></div><div className="shrink-0 text-right text-sm font-black">₦{seller.pricePerKg.toLocaleString()}<span className="block text-[10px] font-medium text-[#64748b]">per kg</span></div></div><Link href={'/buy/' + seller.id} className="mt-3 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#16305e] px-3 text-xs font-extrabold text-white">View shop and order <ArrowRight size={14} /></Link></article>)}</div>}
         </section>
       )}
