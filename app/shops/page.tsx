@@ -75,6 +75,9 @@ export default function ShopsPage() {
             style={{ color: NAVY }}
           />
         </div>
+        <Link href="/plants" className="mt-3 inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-extrabold text-white" style={{ background: 'rgba(18,165,176,.95)' }}>
+          <Flame size={14} /> Find LPG plants & depots nearby
+        </Link>
         <div className="flex gap-1.5 overflow-x-auto pt-3 no-scrollbar">
           {TOWNS.map((town) => (
             <button
