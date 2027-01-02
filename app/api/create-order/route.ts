@@ -3,6 +3,7 @@ import { adminDb } from '../../../lib/firebase-admin';
 import { requireUser } from '../../../lib/require-user';
 import { hashDoorCode, makeDoorCode, formatDoorCode } from '../../../lib/door-code';
 import { sendSms } from '../../../lib/sms';
+import { sendSellerOrderPush } from '../../../lib/push';
 import { openOrderChat } from '../../../lib/chat-server';
 import { sellerVerified } from '../../../lib/fields';
 import { isNgPhone, normalizeNgPhone } from '../../../lib/phone';
@@ -191,6 +192,13 @@ export async function POST(req: NextRequest) {
 
     stage = 'notifications';
     if (isCash) {
+      const firstItem = { size: String(size), quantity: qty };
+      await sendSellerOrderPush(
+        sellerId,
+        orderId,
+        '🔥 NEW OGas ORDER — ACTION REQUIRED',
+        `${firstItem.quantity} × ${firstItem.size}kg · ₦${totalAmount.toLocaleString()}. Open Seller Studio to ACCEPT or PASS.`,
+      );
       await sendSms(
         phone,
         `OGas: cash order #${orderId.slice(-6).toUpperCase()} placed. Pay when you collect your gas.`,

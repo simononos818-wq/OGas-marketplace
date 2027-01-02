@@ -1,95 +1,107 @@
-"use client";
+'use client';
 
-import { useState, useEffect } from 'react';
-import { doc, setDoc, getDoc } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
-import { getToken } from 'firebase/messaging';
-import { getMessaging } from 'firebase/messaging';
-import { Bell, BellOff, AlertTriangle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { arrayUnion, deleteDoc, doc, setDoc } from 'firebase/firestore';
+import { getMessaging, getToken, isSupported } from 'firebase/messaging';
+import { Bell, BellRing, AlertTriangle, Loader2 } from 'lucide-react';
+import app, { db } from '@/lib/firebase';
+
+type State = 'checking' | 'enabled' | 'needs-setup' | 'denied' | 'unsupported' | 'error';
 
 export default function SellerNotificationSetup({ sellerId }: { sellerId: string }) {
-  const [permission, setPermission] = useState<'granted' | 'denied' | 'prompt' | 'default' | 'unknown'>('unknown');
-  const [loading, setLoading] = useState(false);
+  const [state, setState] = useState<State>('checking');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
 
   useEffect(() => {
-    if ('Notification' in window) {
-      setPermission(Notification.permission as any);
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      setState('unsupported');
+      return;
     }
+    setState(Notification.permission === 'denied' ? 'denied' : 'needs-setup');
   }, []);
 
   const enable = async () => {
-    setLoading(true);
+    setBusy(true);
+    setMessage('');
     try {
-      const perm = await Notification.requestPermission();
-      setPermission(perm);
-
-      if (perm === 'granted') {
-        const messaging = getMessaging();
-        const token = await getToken(messaging, {
-          vapidKey: 'BHnWVKP-g1W9c1rErfYWI9sal_8jTQgGhH_92G2tZMgduD9PQBoC2zYO_voRza8O6PcH13Bj1JmKs4kwnCVJqPo'
-        });
-        
-        if (token) {
-          await setDoc(doc(db, 'sellers', sellerId), {
-            fcmToken: token,
-            notificationsEnabled: true,
-            updatedAt: new Date(),
-          }, { merge: true });
-          
-          // Also save to user doc for redundancy
-          const sellerSnap = await getDoc(doc(db, 'sellers', sellerId));
-          const sellerData = sellerSnap.data();
-          if (sellerData?.userId) {
-            await setDoc(doc(db, 'users', sellerData.userId), {
-              fcmToken: token,
-              updatedAt: new Date(),
-            }, { merge: true });
-          }
-        }
+      if (!(await isSupported())) {
+        setState('unsupported');
+        setMessage('This browser does not support push alerts. Keep Seller Studio open to receive live updates.');
+        return;
       }
-    } catch (e) {
-      console.error('Notification setup failed', e);
+      const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
+      if (!vapidKey) throw new Error('Push notification configuration is missing. Contact OGas support.');
+
+      const permission = Notification.permission === 'granted'
+        ? 'granted'
+        : await Notification.requestPermission();
+      if (permission !== 'granted') {
+        setState(permission === 'denied' ? 'denied' : 'needs-setup');
+        setMessage('Allow notifications in your browser or device settings, then try again.');
+        return;
+      }
+
+      const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', { scope: '/' });
+      await navigator.serviceWorker.ready;
+      const token = await getToken(getMessaging(app), {
+        vapidKey,
+        serviceWorkerRegistration: registration,
+      });
+      if (!token) throw new Error('Your device did not provide a push token. Please try again.');
+
+      await setDoc(doc(db, 'sellers', sellerId), {
+        fcmToken: token,
+        fcmTokens: arrayUnion(token),
+        notificationsEnabled: true,
+        notificationUpdatedAt: new Date(),
+      }, { merge: true });
+      // Remove the old shared token record so the legacy create-order trigger
+      // cannot send a second, premature seller alert to this same device.
+      await deleteDoc(doc(db, 'userTokens', sellerId)).catch(() => {});
+
+      setState('enabled');
+      setMessage('This device is registered for order alerts. Keep browser notifications enabled.');
+    } catch (error) {
+      console.error('Seller notification setup failed:', error);
+      setState('error');
+      setMessage(error instanceof Error ? error.message : 'Could not enable order alerts.');
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
-  if (permission === 'granted') {
-    return (
-      <div className="bg-green-50 border border-green-200 rounded-xl p-4 mb-4 flex items-center gap-3">
-        <Bell className="text-green-600" size={20} />
-        <div>
-          <p className="font-bold text-green-900 text-sm">🔔 Order Alerts Active</p>
-          <p className="text-green-700 text-xs">You will receive instant vibration alerts for new orders.</p>
-        </div>
-      </div>
-    );
-  }
-
+  if (state === 'checking') return null;
   return (
-    <div className="bg-amber-50 border-2 border-amber-400 rounded-xl p-4 mb-4">
+    <section className="mx-4 mt-3 rounded-2xl p-3.5" style={{
+      background: state === 'enabled' ? '#eaf8f0' : '#fff7e8',
+      border: '1px solid ' + (state === 'enabled' ? '#b9e7cc' : '#f1d79f'),
+    }} aria-live="polite">
       <div className="flex items-start gap-3">
-        <AlertTriangle className="text-amber-600 mt-0.5" size={20} />
-        <div className="flex-1">
-          <p className="font-bold text-amber-900">⚠️ Enable Order Alerts</p>
-          <p className="text-amber-800 text-sm mt-1">
-            Missing orders = losing money to other sellers. Enable alerts to stay competitive.
+        <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: state === 'enabled' ? '#d3f1df' : '#ffedc6' }}>
+          {state === 'enabled' ? <BellRing size={20} color="#087a3d" /> : <AlertTriangle size={20} color="#9a6812" />}
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="font-extrabold text-sm" style={{ color: '#16305e' }}>
+            {state === 'enabled' ? 'Order alerts enabled on this device' : 'Protect your store from missed orders'}
           </p>
-          <button
-            onClick={enable}
-            disabled={loading}
-            className="mt-3 w-full py-3 rounded-lg font-bold text-white disabled:opacity-50"
-            style={{ backgroundColor: '#16305e' }}
-          >
-            {loading ? 'Activating...' : '🔔 Enable Instant Order Alerts'}
-          </button>
-          {permission === 'denied' && (
-            <p className="text-red-600 text-xs mt-2">
-              You blocked notifications. Go to Settings → Apps → OGas → Notifications → Allow.
-            </p>
+          <p className="text-xs mt-1 leading-relaxed" style={{ color: '#596579' }}>
+            {message || (state === 'denied'
+              ? 'Notifications are blocked. Allow them in your browser or device settings.'
+              : state === 'unsupported'
+                ? 'This browser cannot receive push alerts. Keep Seller Studio open for live updates.'
+                : 'Enable persistent, high-priority alerts so you can respond when OGas is not in the foreground.')}
+          </p>
+          {state !== 'enabled' && state !== 'unsupported' && (
+            <button type="button" onClick={enable} disabled={busy}
+              className="mt-3 inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold text-white disabled:opacity-60"
+              style={{ background: '#16305e' }}>
+              {busy ? <Loader2 size={14} className="animate-spin" /> : <Bell size={14} />}
+              {busy ? 'Activating alerts…' : 'Enable order alerts'}
+            </button>
           )}
         </div>
       </div>
-    </div>
+    </section>
   );
 }

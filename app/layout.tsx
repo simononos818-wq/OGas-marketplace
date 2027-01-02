@@ -5,6 +5,7 @@ import { AuthProvider } from './context/AuthContext';
 import BottomNav from '@/components/BottomNav';
 import InstallApp from '@/components/InstallApp';
 import NotificationManager from '@/components/NotificationManager';
+import SellerReactivationNotice from '@/components/SellerReactivationNotice';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import CaptureRef from '@/components/CaptureRef';
 import TrustFooter from '@/components/TrustFooter';
@@ -140,6 +141,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <BottomNav />
             <InstallApp />
             <NotificationManager />
+            <SellerReactivationNotice />
           </div>
         </AuthProvider>
       </body>

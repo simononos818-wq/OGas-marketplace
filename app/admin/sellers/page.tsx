@@ -202,8 +202,8 @@ export default function AdminSellersPage() {
   };
 
   const notifySellers = async (target: 'pending' | 'no_bank') => {
-    const label = target === 'pending' ? 'pending (not yet approved)' : 'approved but missing payout account';
-    if (!confirm(`Send SMS + in-app notification to all ${label} sellers?`)) return;
+    const label = target === 'pending' ? 'incomplete seller registrations' : 'approved sellers missing payout details';
+    if (!confirm(`Send an OGas push notification and save an in-app message for ${label}? No SMS will be sent.`)) return;
     setNotifyLoading(true);
     try {
       const headers = await authHeaders();
@@ -214,7 +214,7 @@ export default function AdminSellersPage() {
       });
       const data = await res.json();
       if (data.success) {
-        alert(`Done! Targeted: ${data.targeted} · SMS sent: ${data.sent} · failed: ${data.failed}`);
+        alert(`Reactivation campaign complete. Targeted: ${data.targeted} · In-app messages created: ${data.inAppCreated} · Push deliveries: ${data.pushSent} · No push token: ${data.noPushToken} · Push failures: ${data.pushFailed} · Already delivered: ${data.alreadyDelivered}`);
       } else {
         alert(data.message || 'Broadcast failed');
       }
@@ -324,14 +324,14 @@ export default function AdminSellersPage() {
             className="flex-1 flex items-center justify-center gap-2 bg-[#12a5b0] text-white font-bold px-4 py-3 rounded-xl text-sm disabled:opacity-50"
           >
             {notifyLoading ? <Loader2 size={15} className="animate-spin" /> : <Megaphone size={15} />}
-            Message pending sellers ({pendingCount})
+            Reactivate incomplete seller accounts
           </button>
           <button
             onClick={() => notifySellers('no_bank')}
             disabled={notifyLoading}
             className="flex-1 flex items-center justify-center gap-2 bg-white border border-[#e6e9ee] text-[#8a8f98] font-bold px-4 py-3 rounded-xl text-sm disabled:opacity-50"
           >
-            <Phone size={15} /> Remind: add payout account
+            <Phone size={15} /> Remind approved sellers: payout setup
           </button>
         </div>
 
