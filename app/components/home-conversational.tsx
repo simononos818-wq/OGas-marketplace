@@ -2,7 +2,8 @@
 
 import { FormEvent, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUp, Flame, MapPin, Plus, Store, Truck, Wallet } from 'lucide-react';
+import Image from 'next/image';
+import { ArrowUp, MapPin, Plus, Store, Truck, Wallet } from 'lucide-react';
 import { useAuthContext } from '@/app/context/AuthContext';
 import { useSellers } from '@/app/hooks/useSellers';
 
@@ -147,7 +148,7 @@ export default function HomeConversational() {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-[760px] flex-col bg-white text-[#172b4d]">
       <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-slate-100 bg-white/95 px-4 py-3 backdrop-blur">
-        <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#f28c28]"><Flame size={23} color="#16305e" fill="#16305e" /></div>
+        <Image src="/ogas-logo.svg" alt="OGas logo" width={48} height={48} priority className="h-11 w-11 shrink-0 object-contain" />
         <div className="min-w-0">
           <div className="text-base font-black leading-tight">OGas</div>
           <div className="text-[10px] font-bold tracking-[0.14em] text-slate-500">SAFE GAS. BIGGER OPPORTUNITIES.</div>
