@@ -88,7 +88,7 @@ export default function HomeConversational() {
 
     const recognition = new Recognition();
     recognition.lang = 'en-NG';
-    recognition.interimResults = true;
+    recognition.interimResults = false;
     recognition.continuous = false;
     recognition.onresult = (event) => {
       const transcript = Array.from(event.results)
