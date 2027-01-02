@@ -22,7 +22,6 @@ export default function HomeConversational() {
   const { sellers, loading: sellersLoading } = useSellers();
   const [step, setStep] = useState<Step>('home');
   const [draft, setDraft] = useState('');
-  const [request, setRequest] = useState('');
   const [gasSize, setGasSize] = useState('');
   const [area, setArea] = useState('');
   const [searchArea, setSearchArea] = useState('');
@@ -38,7 +37,6 @@ export default function HomeConversational() {
   }, [sellers, searchArea]);
 
   const startBuying = () => {
-    setRequest('I want to buy cooking gas');
     setGasSize('');
     setArea('');
     setStep('size');
@@ -49,7 +47,6 @@ export default function HomeConversational() {
     const text = draft.trim();
     if (!text) return;
     const lower = text.toLowerCase();
-    setRequest(text);
     setDraft('');
 
     if (/\\b(track|tracking|where is|status of).*(order)?|\\border\\b/.test(lower)) {
