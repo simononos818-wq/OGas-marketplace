@@ -59,11 +59,11 @@ export default function HomeConversational() {
       window.location.href = '/wallet';
       return;
     }
-    if (/\b(sell|seller|my shop|my store|walk.?in sale)\b/.test(lower)) {
+    if (/\b(i sell|want to sell|sell on ogas|i am (a )?seller|seller dashboard|register (my )?(shop|store)|my shop|my store|manage (my )?(shop|store)|walk.?in sale|gas retailer|grow my gas business)\b/.test(lower)) {
       window.location.href = isSeller ? '/seller/dashboard' : '/seller/register';
       return;
     }
-    if (/\b(supplier|plant|wholesale|depot)\b/.test(lower)) {
+    if (/\b(supplier|plant|wholesale|depot|partner|partnership|distributor|delivery partner|equipment|financing partner)\b/.test(lower)) {
       window.location.href = '/partners';
       return;
     }
@@ -86,7 +86,7 @@ export default function HomeConversational() {
         return;
       }
     }
-    if (/\b(buy|gas|refill|cylinder|shop|seller)\b/.test(lower)) {
+    if (/\b(buy|gas|refill|cylinder|shop|seller|find a seller|find sellers|nearby seller)\b/.test(lower)) {
       const size = text.match(/\b(\d+(?:\.\d+)?)\s*(?:kg|kilo)/i)?.[1];
       const place = text.match(/\b(?:in|near|at)\s+([a-z][a-z\s-]{1,35})$/i)?.[1]?.trim();
       setBudget(null);
