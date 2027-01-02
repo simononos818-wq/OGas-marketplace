@@ -27,7 +27,7 @@ export default function HomeConversational() {
   const [searchArea, setSearchArea] = useState('');
   const [budget, setBudget] = useState<number | null>(null);
 
-  const firstName = String(userData?.name || user?.displayName || '').trim().split(/\\s+/)[0];
+  const firstName = String(userData?.name || user?.displayName || '').trim().split(/\s+/)[0];
   const filteredSellers = useMemo(() => {
     const q = searchArea.trim().toLowerCase();
     const list = q
@@ -51,33 +51,33 @@ export default function HomeConversational() {
     const lower = text.toLowerCase();
     setDraft('');
 
-    if (/\\b(track|tracking|where is|status of).*(order)?|\\border\\b/.test(lower)) {
+    if (/\b(track|tracking|where is|status of).*(order)?|\border\b/.test(lower)) {
       window.location.href = '/orders';
       return;
     }
-    if (/\\b(wallet|balance|gas points|rewards)\\b/.test(lower)) {
+    if (/\b(wallet|balance|gas points|rewards)\b/.test(lower)) {
       window.location.href = '/wallet';
       return;
     }
-    if (/\\b(sell|seller|my shop|my store|walk.?in sale)\\b/.test(lower)) {
+    if (/\b(sell|seller|my shop|my store|walk.?in sale)\b/.test(lower)) {
       window.location.href = isSeller ? '/seller/dashboard' : '/seller/register';
       return;
     }
-    if (/\\b(supplier|plant|wholesale|depot)\\b/.test(lower)) {
+    if (/\b(supplier|plant|wholesale|depot)\b/.test(lower)) {
       window.location.href = '/partners';
       return;
     }
-    if (/\\b(help|support|problem|complaint)\\b/.test(lower)) {
+    if (/\b(help|support|problem|complaint)\b/.test(lower)) {
       window.location.href = '/support';
       return;
     }
-    const budgetMatch = text.match(/(?:₦|ngn\\s*)?\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)\\s*(?:naira|\\b)?/i);
-    const hasBudgetIntent = /\\b(have|get|buy|afford|worth|budget|how many kg|kg can i get)\\b/i.test(lower)
-      && /(?:₦|ngn|\\bnaira\\b|\\bhow many kg\\b|\\bkg can i get\\b)/i.test(lower);
+    const budgetMatch = text.match(/(?:₦|ngn\s*)?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(?:naira|\b)?/i);
+    const hasBudgetIntent = /\b(have|get|buy|afford|worth|budget|how many kg|kg can i get)\b/i.test(lower)
+      && /(?:₦|ngn|\bnaira\b|\bhow many kg\b|\bkg can i get\b)/i.test(lower);
     if (hasBudgetIntent && budgetMatch) {
       const amount = Number(budgetMatch[1].replace(/,/g, ''));
       if (Number.isFinite(amount) && amount > 0) {
-        const place = text.match(/\\b(?:in|near|at)\\s+([a-z][a-z\\s-]{1,35})$/i)?.[1]?.trim();
+        const place = text.match(/\b(?:in|near|at)\s+([a-z][a-z\s-]{1,35})$/i)?.[1]?.trim();
         setBudget(amount);
         setGasSize('');
         setArea(place || '');
@@ -86,9 +86,9 @@ export default function HomeConversational() {
         return;
       }
     }
-    if (/\\b(buy|gas|refill|cylinder|shop|seller)\\b/.test(lower)) {
-      const size = text.match(/\\b(\\d+(?:\\.\\d+)?)\\s*(?:kg|kilo)/i)?.[1];
-      const place = text.match(/\\b(?:in|near|at)\\s+([a-z][a-z\\s-]{1,35})$/i)?.[1]?.trim();
+    if (/\b(buy|gas|refill|cylinder|shop|seller)\b/.test(lower)) {
+      const size = text.match(/\b(\d+(?:\.\d+)?)\s*(?:kg|kilo)/i)?.[1];
+      const place = text.match(/\b(?:in|near|at)\s+([a-z][a-z\s-]{1,35})$/i)?.[1]?.trim();
       setBudget(null);
       setGasSize(size ? size + 'kg' : '');
       setArea(place || '');
