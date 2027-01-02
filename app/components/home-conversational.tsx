@@ -25,6 +25,7 @@ export default function HomeConversational() {
   const [gasSize, setGasSize] = useState('');
   const [area, setArea] = useState('');
   const [searchArea, setSearchArea] = useState('');
+  const [budget, setBudget] = useState<number | null>(null);
 
   const firstName = String(userData?.name || user?.displayName || '').trim().split(/\\s+/)[0];
   const filteredSellers = useMemo(() => {
@@ -39,6 +40,7 @@ export default function HomeConversational() {
   const startBuying = () => {
     setGasSize('');
     setArea('');
+    setBudget(null);
     setStep('size');
   };
 
@@ -69,9 +71,25 @@ export default function HomeConversational() {
       window.location.href = '/support';
       return;
     }
+    const budgetMatch = text.match(/(?:₦|ngn\\s*)?\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)\\s*(?:naira|\\b)?/i);
+    const hasBudgetIntent = /\\b(have|get|buy|afford|worth|budget|how many kg|kg can i get)\\b/i.test(lower)
+      && /(?:₦|ngn|\\bnaira\\b|\\bhow many kg\\b|\\bkg can i get\\b)/i.test(lower);
+    if (hasBudgetIntent && budgetMatch) {
+      const amount = Number(budgetMatch[1].replace(/,/g, ''));
+      if (Number.isFinite(amount) && amount > 0) {
+        const place = text.match(/\\b(?:in|near|at)\\s+([a-z][a-z\\s-]{1,35})$/i)?.[1]?.trim();
+        setBudget(amount);
+        setGasSize('');
+        setArea(place || '');
+        setSearchArea(place || '');
+        setStep(place ? 'results' : 'area');
+        return;
+      }
+    }
     if (/\\b(buy|gas|refill|cylinder|shop|seller)\\b/.test(lower)) {
       const size = text.match(/\\b(\\d+(?:\\.\\d+)?)\\s*(?:kg|kilo)/i)?.[1];
       const place = text.match(/\\b(?:in|near|at)\\s+([a-z][a-z\\s-]{1,35})$/i)?.[1]?.trim();
+      setBudget(null);
       setGasSize(size ? size + 'kg' : '');
       setArea(place || '');
       setStep(size ? (place ? 'results' : 'area') : 'size');
@@ -142,7 +160,7 @@ export default function HomeConversational() {
 
         {step === 'area' && (
           <>
-            <div className="rounded-2xl bg-[#eef5f8] p-3.5 text-sm">Where should we find a seller for your {gasSize || 'cooking gas'}?</div>
+            <div className="rounded-2xl bg-[#eef5f8] p-3.5 text-sm">{budget ? `You have ₦${budget.toLocaleString()}. Which area should I check for current seller prices?` : `Where should we find a seller for your ${gasSize || 'cooking gas'}?`}</div>
             <form onSubmit={(e) => { e.preventDefault(); findSellers(); }} className="mt-3">
               <label htmlFor="ogas-area" className="mb-1 block text-xs font-bold text-[#64748b]">Town or area</label>
               <input id="ogas-area" value={area} onChange={(e) => setArea(e.target.value)} placeholder="e.g. Ughelli, Warri, Lagos" className="w-full rounded-xl border border-[#c9d6e8] bg-[#f8fafc] px-3 py-3 text-base outline-none focus:border-[#0a7f88]"/>
@@ -153,11 +171,11 @@ export default function HomeConversational() {
 
         {step === 'results' && (
           <>
-            <div className="rounded-2xl bg-[#eef5f8] p-3.5 text-sm">I’m looking for {gasSize || 'cooking gas'} sellers{searchArea ? ' around ' + searchArea : ''}. Choose a shop to continue your order.</div>
+            <div className="rounded-2xl bg-[#eef5f8] p-3.5 text-sm">{budget ? `I’m checking what ₦${budget.toLocaleString()} can buy from sellers${searchArea ? ' around ' + searchArea : ''}. These are estimates from each seller’s listed price, before delivery.` : `I’m looking for ${gasSize || 'cooking gas'} sellers${searchArea ? ' around ' + searchArea : ''}. Choose a shop to continue your order.`}</div>
             {sellersLoading ? <p className="py-5 text-center text-sm text-[#64748b]">Loading verified shops…</p> : filteredSellers.length ? (
               <div className="mt-3 space-y-2">
                 {filteredSellers.map((seller) => <article key={seller.id} className="rounded-2xl border border-[#e5eaf0] p-3">
-                  <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="text-sm font-extrabold">{seller.businessName}</p><p className="mt-1 flex items-center gap-1 text-xs text-[#64748b]"><MapPin size={12}/>{seller.address || seller.city || seller.state || 'Location not listed'}</p></div>{seller.pricePerKg ? <p className="shrink-0 text-sm font-black">₦{Number(seller.pricePerKg).toLocaleString()}<span className="block text-right text-[10px] font-medium text-[#64748b]">per kg</span></p> : null}</div>
+                  <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="text-sm font-extrabold">{seller.businessName}</p><p className="mt-1 flex items-center gap-1 text-xs text-[#64748b]"><MapPin size={12}/>{seller.address || seller.city || seller.state || 'Location not listed'}</p></div>{seller.pricePerKg ? <div className="shrink-0 text-right"><p className="text-sm font-black">₦{Number(seller.pricePerKg).toLocaleString()}<span className="block text-[10px] font-medium text-[#64748b]">per kg</span></p>{budget && Number(seller.pricePerKg) > 0 ? <p className="mt-1 text-xs font-extrabold text-[#0a7f88]">About {(budget / Number(seller.pricePerKg)).toFixed(2)}kg</p> : null}</div> : budget ? <p className="shrink-0 text-xs font-bold text-[#64748b]">Price not listed</p> : null}</div>
                   <Link href={'/buy/' + seller.id} className="mt-3 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#16305e] px-3 text-xs font-extrabold text-white">Continue to shop <ArrowRight size={14}/></Link>
                 </article>)}
               </div>
@@ -174,10 +192,10 @@ export default function HomeConversational() {
         <form onSubmit={handleMessage} className="mt-4">
           <label htmlFor="ogas-home-message" className="mb-1 block text-xs font-bold text-[#64748b]">Or type what you want to do</label>
           <div className="flex items-center gap-2 rounded-2xl border-2 border-[#b8dadd] bg-[#f8fafc] p-2 focus-within:border-[#0a7f88]">
-            <input id="ogas-home-message" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="e.g. I need 6kg in Ughelli" className="min-w-0 flex-1 bg-transparent px-2 py-2.5 text-base text-[#16305e] outline-none placeholder:text-[#94a3b8]"/>
+            <input id="ogas-home-message" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="e.g. I have ₦9,500. How many kg can I get?" className="min-w-0 flex-1 bg-transparent px-2 py-2.5 text-base text-[#16305e] outline-none placeholder:text-[#94a3b8]"/>
             <button type="submit" disabled={!draft.trim()} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0a7f88] text-white disabled:opacity-40" aria-label="Send"><ArrowRight size={19}/></button>
           </div>
-          <p className="mt-2 text-[10px] text-[#64748b]">OGas uses your choices to open the right service. No AI chatbot is required.</p>
+          <p className="mt-2 text-[10px] text-[#64748b]">Ask in your own words. Budget estimates use each seller’s listed price and exclude delivery; final availability and charges are confirmed by the seller.</p>
         </form>
       </section>
 
